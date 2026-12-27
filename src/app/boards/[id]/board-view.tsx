@@ -175,7 +175,7 @@ export function BoardView({ board: fromServer, sharing }: { board: Board; sharin
               className={`h-full origin-right bg-paper transition-transform duration-700 ease-out ${live.offline ? "" : "scale-x-0"}`}
             />
           </div>
-          <header className="shrink-0 px-5 pt-5 pb-3 sm:px-10 sm:pt-6 sm:pb-6">
+          <header className="shrink-0 px-5 pt-5 pb-4 sm:px-10 sm:pt-6 sm:pb-6">
             <div className="flex h-10 items-center justify-between">
               <div className="flex items-center gap-6">
                 <Logo />

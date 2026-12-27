@@ -8,6 +8,8 @@ So far:
 - Make boards with lists and cards, and drag them into order. Boards are private
   until their owner shares them.
 - Assign cards to people on the board, and comment on cards.
+- See other people's changes as they happen, who else is looking at the board, and which
+  card they have open.
 - Share a board by inviting someone by the email on their account. The invitation
   appears on their Boards page, where they accept or decline. No email is sent.
 
@@ -25,6 +27,24 @@ All reading and saving of boards goes through `src/lib/boards.ts`, sharing throu
 `src/lib/sharing.ts`, and comments through `src/lib/comments.ts`. They check who is
 logged in and what their role allows. Keep it that way when adding features.
 
+## Live updates
+
+`server.ts` runs Next.js and a WebSocket server on one port, so start the app with
+`npm run dev` or `npm start`, not `next dev` or `next start`.
+
+- Changes are saved by server actions, never over the WebSocket. Once a change is
+  committed, `publish` in `src/lib/live.ts` sends it to everyone on the board.
+- Every change calls `nextVersion` in its transaction. A browser that sees a gap in the
+  versions loads the board again. Anything new that changes a board must do both.
+- `src/lib/live-server.ts` handles connections. It asks `/api/live` whether someone may
+  connect, and asks again regularly and whenever people on the board change.
+- In the browser, `board-state.ts` decides what's on screen and `use-live.ts` holds the
+  connection.
+
+This needs one server that stays running, so serverless hosting such as Vercel won't
+work. Running several would mean replacing SQLite and having `publish` reach them all.
+If a proxy sits in front, it must pass WebSocket upgrades for `/live` through.
+
 ## Set up
 
 1. `npm install`
@@ -38,7 +58,7 @@ You can also create an account from the terminal:
 ## Tests
 
 `npm test` checks adding, editing, deleting and ordering cards, plus invitations,
-assigning, comments and what each role can do. It uses a temporary database, so
+assigning, comments, live updates and what each role can do. It uses a temporary database, so
 your own boards aren't touched.
 
 ## Before going live

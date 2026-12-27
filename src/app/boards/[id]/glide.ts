@@ -18,6 +18,15 @@ function measure(root: HTMLElement) {
   return places;
 }
 
+/** How tall each list's stack of cards is. */
+const stackHeights = (root: HTMLElement) =>
+  new Map(
+    Array.from(root.querySelectorAll<HTMLElement>("[data-glide] > ul"), (stack) => [
+      stack,
+      stack.offsetHeight,
+    ]),
+  );
+
 /** `update` must change the page before it returns. */
 export function glide(root: HTMLElement | null, update: () => void) {
   const still =
@@ -25,10 +34,17 @@ export function glide(root: HTMLElement | null, update: () => void) {
   if (still) return update();
 
   const before = measure(root);
+  const heights = stackHeights(root);
   update();
   const after = measure(root);
   const timing = { duration: DURATION, easing: EASING };
 
+  // The stack grows or shrinks along with its cards, so none are cut off on the way.
+  for (const [stack, height] of stackHeights(root)) {
+    const old = heights.get(stack);
+    if (old === undefined || old === height) continue;
+    stack.animate([{ height: `${old}px` }, { height: `${height}px` }], timing);
+  }
   for (const element of root.querySelectorAll<HTMLElement>("[data-glide]")) {
     const id = element.dataset.glide!;
     const from = before.get(id);

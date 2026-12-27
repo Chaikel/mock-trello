@@ -167,13 +167,13 @@ export function CardDialog({
           {!isDeleted && <AssigneePicker assignees={card.assignees} onToggle={onAssign} />}
           <FormError message={error ?? saveError} />
           {isDeleted ? (
-            <div className="flex justify-end">
+            <div key="deleted" className="flex justify-end">
               <SmallButton look="quiet" onClick={onClose}>
                 Close
               </SmallButton>
             </div>
           ) : (
-            <div className="flex flex-wrap justify-between gap-2">
+            <div key="actions" className="flex flex-wrap justify-between gap-2">
               <SmallButton look="quietDanger" className="-ml-4" onClick={() => setAsking("delete")}>
                 Delete card
               </SmallButton>
