@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { RefreshOnFocus } from "@/components/refresh-on-focus";
 import { getBoard, getUser } from "@/lib/boards";
+import { getUnreadCount } from "@/lib/notifications";
 import { getSharing } from "@/lib/sharing";
 import { BoardView } from "./board-view";
 
@@ -21,10 +22,11 @@ export async function generateMetadata({ params }: PageProps<"/boards/[id]">): P
 export default async function BoardPage({ params }: PageProps<"/boards/[id]">) {
   const board = await loadBoard(params);
   const sharing = (await getSharing(board.id)) ?? notFound();
+  const unread = await getUnreadCount();
   return (
     <>
       <RefreshOnFocus />
-      <BoardView key={board.id} board={board} sharing={sharing} />
+      <BoardView key={board.id} board={board} sharing={sharing} unread={unread} />
     </>
   );
 }

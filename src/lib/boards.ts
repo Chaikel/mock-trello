@@ -17,7 +17,8 @@ import {
 } from "@/lib/board-model";
 import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
-import { nextVersion, publish } from "@/lib/live";
+import { nextVersion, publish, tellPeople } from "@/lib/live";
+import { addNotifications, peopleNotified } from "@/lib/notify";
 
 // Every read and write of a board goes through this file, sharing.ts or comments.ts,
 // and each one checks who is logged in and what their role on the board lets them do.
@@ -48,6 +49,8 @@ export async function getLiveAccess(boardId: string) {
   });
   if (!session) return { userId: null, version: null };
   const userId = session.user.id;
+  // Someone's own notifications, which only need a login.
+  if (!boardId) return { userId, version: null };
   const board = await db.board.findFirst({
     where: { id: boardId, ...visibleTo(userId) },
     select: { version: true },
@@ -223,21 +226,28 @@ export async function createBoard(input: { title: string; color: BoardColor }) {
 
 export async function deleteBoard(boardId: string) {
   const userId = await requireUserId();
-  await db.$transaction(async (tx) => {
-    await tx.board.delete({ where: { id: await requireRole(tx, boardId, userId, "owner") } });
+  const told = await db.$transaction(async (tx) => {
+    const board = await requireRole(tx, boardId, userId, "owner");
+    const people = await peopleNotified(tx, { boardId: board });
+    await tx.board.delete({ where: { id: board } });
+    return people;
   });
   // Nobody can open it any more, so this disconnects everyone.
   publish(boardId, { type: "people", version: 0, by: userId });
+  tellPeople(told);
 }
 
 /** Saves a change and sends it to everyone on the board. Returns the board's new version. */
 export async function saveChange(boardId: string, change: Change) {
   const userId = await requireUserId();
+  // People whose notifications this changes.
+  const told = new Set<string>();
   const saved = await db.$transaction(async (tx) => {
-    const applied = await applyToDatabase(tx, userId, boardId, change);
+    const applied = await applyToDatabase(tx, userId, boardId, change, told);
     return { change: applied, version: await nextVersion(tx, boardId) };
   });
   publish(boardId, { type: "change", by: userId, ...saved });
+  tellPeople(told);
   return saved.version;
 }
 
@@ -247,6 +257,7 @@ async function applyToDatabase(
   userId: string,
   boardId: string,
   change: Change,
+  told: Set<string>,
 ): Promise<Change> {
   // The board's name and color are the owner's. Editors change what's on it.
   const needed = change.type === "updateBoard" ? "owner" : "editor";
@@ -255,6 +266,7 @@ async function applyToDatabase(
   // From here on, every query is limited to this board.
   const listWhere = (listId: unknown) => ({ id: id(listId), boardId: board.id });
   const cardWhere = (cardId: unknown) => ({ id: id(cardId), list: { boardId: board.id } });
+  const tell = (people: string[]) => people.forEach((person) => told.add(person));
   const mustMatch = ({ count }: { count: number }) => {
     if (!count) throw gone();
   };
@@ -310,6 +322,7 @@ async function applyToDatabase(
           "That list has new cards you hadn't seen, so it wasn't deleted. Check them and try again.",
         );
       }
+      tell(await peopleNotified(tx, { card: { listId: list.id } }));
       await tx.list.delete({ where: { id: list.id } });
       return { type: "deleteList", id: list.id, cardCount: change.cardCount };
     }
@@ -349,16 +362,26 @@ async function applyToDatabase(
       const saved = { type: change.type, id: card.id, personId };
       if (change.type === "unassignCard") {
         await tx.cardAssignee.deleteMany({ where: { cardId: card.id, userId: personId } });
+        const { count } = await tx.notification.deleteMany({
+          where: { type: "assigned", cardId: card.id, userId: personId },
+        });
+        if (count) tell([personId]);
         return saved;
       }
       if (!(await tx.board.findFirst({ where: { id: board.id, ...visibleTo(personId) } }))) {
         throw new BoardError("That person isn't on this board, so the card wasn't assigned.");
       }
-      await tx.cardAssignee.upsert({
-        where: { cardId_userId: { cardId: card.id, userId: personId } },
-        create: { cardId: card.id, userId: personId },
-        update: {},
-      });
+      const both = { cardId: card.id, userId: personId };
+      if (await tx.cardAssignee.findUnique({ where: { cardId_userId: both } })) return saved;
+      await tx.cardAssignee.create({ data: both });
+      tell(
+        await addNotifications(tx, [personId], {
+          type: "assigned",
+          actorId: userId,
+          boardId: board.id,
+          cardId: card.id,
+        }),
+      );
       return saved;
     }
 
@@ -382,6 +405,7 @@ async function applyToDatabase(
     }
 
     case "deleteCard":
+      tell(await peopleNotified(tx, { card: cardWhere(change.id) }));
       mustMatch(await tx.card.deleteMany({ where: cardWhere(change.id) }));
       return { type: "deleteCard", id: change.id };
 

@@ -51,8 +51,11 @@ beforeEach(async () => {
 });
 afterEach(stop);
 
-function connect(cookie: string, { board = BOARD, origin = `http://127.0.0.1:${port}` } = {}) {
-  const socket = new WebSocket(`ws://127.0.0.1:${port}/live?board=${board}`, { headers: { cookie, origin } });
+type Options = { board?: string | null; origin?: string };
+
+function connect(cookie: string, { board = BOARD, origin = `http://127.0.0.1:${port}` }: Options = {}) {
+  const query = board === null ? "" : `?board=${board}`;
+  const socket = new WebSocket(`ws://127.0.0.1:${port}/live${query}`, { headers: { cookie, origin } });
   sockets.push(socket);
   const messages: ServerMessage[] = [];
   socket.on("message", (data) => messages.push(JSON.parse(String(data))));
@@ -175,4 +178,35 @@ test("a login that ends is noticed without anything else happening", async () =>
   await dana.hello();
   loggedOut.add("dana");
   assert.equal(await dana.closed, 4401);
+});
+
+/** Connects without a board, to hear about notifications. */
+const inbox = (cookie: string) => connect(cookie, { board: null });
+
+test("only the people told hear that their notifications changed, on every page", async () => {
+  const [first, second, sam, dana] = [inbox("dana"), inbox("dana"), inbox("sam"), connect("dana")];
+  const heard = (client: ReturnType<typeof connect>) =>
+    client.messages.filter((message) => message.type === "notices").length;
+  await Promise.all([first, second, sam].map((client) => client.until(() => heard(client) === 1)));
+  await dana.hello();
+  live.tellPeople(["dana", "dana", "nobody"]);
+  await Promise.all([first, second].map((client) => client.until(() => heard(client) === 2)));
+  live.tellPeople(["sam"]);
+  await sam.until(() => heard(sam) === 2);
+  assert.equal(heard(first), 2);
+  assert.equal(heard(dana), 0, "a board's connection carries only the board");
+  assert.ok(first.messages.every((message) => Object.keys(message).length === 1), "it says nothing else");
+});
+
+test("notifications need a login and the site's own origin, and take no messages", async () => {
+  assert.equal(await inbox("").closed, 4401);
+  const other = connect("dana", { board: null, origin: "https://evil.example" });
+  const status = await new Promise((resolve) =>
+    other.socket.on("unexpected-response", (_, response) => resolve(response.statusCode)),
+  );
+  assert.equal(status, 403);
+  const dana = inbox("dana");
+  await dana.until((all) => all.find((message) => message.type === "notices"));
+  dana.socket.send("{}");
+  await dana.closed;
 });

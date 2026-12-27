@@ -10,6 +10,8 @@ So far:
 - Assign cards to people on the board, and comment on cards.
 - See other people's changes as they happen, who else is looking at the board, and which
   card they have open.
+- Get notified, live, when someone assigns you a card, comments on a card you're part of,
+  or changes what you can open. The bell shows how many are unread.
 - Share a board by inviting someone by the email on their account. The invitation
   appears on their Boards page, where they accept or decline. No email is sent.
 
@@ -41,8 +43,24 @@ logged in and what their role allows. Keep it that way when adding features.
 - In the browser, `board-state.ts` decides what's on screen and `use-live.ts` holds the
   connection.
 
+## Notifications
+
+- `src/lib/notify.ts` writes them, in the transaction of the change they're about. Once
+  it's committed, call `tellPeople` with the people it returned.
+- Deleting a card, comment, invitation or board deletes its notifications. Before
+  deleting, ask `peopleNotified` who had some, so their count goes down too.
+- `src/lib/notifications.ts` reads them and marks them read, for the logged-in person only.
+  It leaves out boards they can no longer open.
+- The WebSocket only says that something changed. The browser then loads
+  `/api/notifications`. The bell is in `src/app/notifications`.
+- `/boards/<id>?card=<id>` opens a card.
+- They're kept for 90 days. Unanswered invitations are kept until they're answered.
+
+## Hosting
+
 This needs one server that stays running, so serverless hosting such as Vercel won't
-work. Running several would mean replacing SQLite and having `publish` reach them all.
+work. Running several would mean replacing SQLite and having `publish` and
+`tellPeople` reach them all.
 If a proxy sits in front, it must pass WebSocket upgrades for `/live` through.
 
 ## Set up
@@ -58,7 +76,7 @@ You can also create an account from the terminal:
 ## Tests
 
 `npm test` checks adding, editing, deleting and ordering cards, plus invitations,
-assigning, comments, live updates and what each role can do. It uses a temporary database, so
+assigning, comments, notifications, live updates and what each role can do. It uses a temporary database, so
 your own boards aren't touched.
 
 ## Before going live

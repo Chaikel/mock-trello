@@ -17,6 +17,7 @@ import {
 
 export type Access = { userId: string | null; version: number | null };
 type Options = {
+  /** With an empty board id, only says who is asking. */
   check: (boardId: string, cookie: string) => Promise<Access>;
   /** The site's own address. Pages on other sites can't connect. */
   origin?: string;
@@ -32,6 +33,8 @@ type Client = {
   /** Messages received since the last beat. */
   received: number;
 };
+/** One page waiting to hear that someone's notifications changed. */
+type Inbox = { socket: WebSocket; alive: boolean };
 type Room = { clients: Set<Client>; queue: Promise<void>; waiting: number };
 
 const ID = /^[a-z0-9]{20,40}$/;
@@ -44,6 +47,7 @@ const MAX_BUFFERED_BYTES = 1_000_000;
 export function createLiveServer({ check, origin, beatMs = BEAT_MS }: Options) {
   const sockets = new WebSocketServer({ noServer: true, maxPayload: MAX_MESSAGE_BYTES });
   const rooms = new Map<string, Room>();
+  const inboxes = new Map<string, Set<Inbox>>();
 
   /** Runs work on a board one piece at a time, so nobody removed is sent a later change. */
   function enqueue(boardId: string, work: (room: Room) => Promise<void> | void) {
@@ -61,7 +65,7 @@ export function createLiveServer({ check, origin, beatMs = BEAT_MS }: Options) {
     return current.queue;
   }
 
-  function send(client: Client, message: ServerMessage) {
+  function send(client: { socket: WebSocket }, message: ServerMessage) {
     if (client.socket.readyState !== client.socket.OPEN) return;
     if (client.socket.bufferedAmount > MAX_BUFFERED_BYTES) return client.socket.terminate();
     client.socket.send(JSON.stringify(message));
@@ -156,6 +160,40 @@ export function createLiveServer({ check, origin, beatMs = BEAT_MS }: Options) {
     });
   }
 
+  async function openInbox(socket: WebSocket, cookie: string) {
+    socket.on("error", () => socket.terminate());
+    // The browser has nothing to say here.
+    socket.on("message", () => socket.terminate());
+    let userId: string | null;
+    try {
+      ({ userId } = await check("", cookie));
+    } catch {
+      return socket.close(CLOSE_TRY_LATER);
+    }
+    if (!userId) return socket.close(CLOSE_LOGGED_OUT);
+    const pages = inboxes.get(userId) ?? new Set();
+    if (pages.size >= MAX_CONNECTIONS_PER_PERSON) return socket.close(CLOSE_TRY_LATER);
+    if (socket.readyState !== socket.OPEN) return;
+
+    const inbox: Inbox = { socket, alive: true };
+    const owner = userId;
+    pages.add(inbox);
+    inboxes.set(owner, pages);
+    socket.on("pong", () => (inbox.alive = true));
+    socket.on("close", () => {
+      pages.delete(inbox);
+      if (!pages.size && inboxes.get(owner) === pages) inboxes.delete(owner);
+    });
+    // Sent now that nothing can be missed, so whatever is loaded next is up to date.
+    send(inbox, { type: "notices" });
+  }
+
+  function tellPeople(userIds: Iterable<string>) {
+    for (const userId of new Set(userIds)) {
+      for (const inbox of inboxes.get(userId) ?? []) send(inbox, { type: "notices" });
+    }
+  }
+
   function fromOwnSite(request: IncomingMessage) {
     const from = request.headers.origin;
     if (!from || !URL.canParse(from)) return false;
@@ -163,14 +201,16 @@ export function createLiveServer({ check, origin, beatMs = BEAT_MS }: Options) {
   }
 
   function upgrade(request: IncomingMessage, socket: Duplex, head: Buffer) {
-    const boardId = new URL(request.url ?? "/", "http://localhost").searchParams.get("board") ?? "";
-    if (!fromOwnSite(request) || !ID.test(boardId)) {
+    const boardId = new URL(request.url ?? "/", "http://localhost").searchParams.get("board");
+    if (!fromOwnSite(request) || (boardId !== null && !ID.test(boardId))) {
       socket.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n");
       return;
     }
-    sockets.handleUpgrade(request, socket, head, (ws) =>
-      join(ws, boardId, request.headers.cookie ?? ""),
-    );
+    const cookie = request.headers.cookie ?? "";
+    sockets.handleUpgrade(request, socket, head, (ws) => {
+      if (boardId === null) void openInbox(ws, cookie);
+      else join(ws, boardId, cookie);
+    });
   }
 
   function publish(boardId: string, event: BoardEvent) {
@@ -196,6 +236,18 @@ export function createLiveServer({ check, origin, beatMs = BEAT_MS }: Options) {
       }
       enqueue(boardId, (current) => recheck(boardId, current));
     }
+    // Logins aren't checked again here: these pages are told nothing but to load again.
+    for (const pages of inboxes.values()) {
+      for (const inbox of pages) {
+        if (!inbox.alive) {
+          inbox.socket.terminate();
+          continue;
+        }
+        inbox.alive = false;
+        inbox.socket.ping();
+        send(inbox, { type: "beat" });
+      }
+    }
   }, beatMs);
   beat.unref();
 
@@ -205,7 +257,7 @@ export function createLiveServer({ check, origin, beatMs = BEAT_MS }: Options) {
     sockets.close();
   }
 
-  return { upgrade, publish, close };
+  return { upgrade, publish, tellPeople, close };
 }
 
 function parse(data: string): ClientMessage | null {
