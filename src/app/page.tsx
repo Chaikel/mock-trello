@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { LogOutButton } from "@/components/log-out-button";
+import { Logo } from "@/components/logo";
 import { COLOR_CLASS } from "@/lib/board-model";
 import { getBoards, getUser } from "@/lib/boards";
-import { APP_NAME } from "@/lib/brand";
 import { NewBoard } from "./boards/new-board";
 
 export const metadata: Metadata = { title: "Boards" };
@@ -20,7 +20,7 @@ export default async function HomePage() {
   return (
     <div className="mx-auto max-w-7xl px-5 pb-20 sm:px-10">
       <header className="flex h-20 items-center justify-between gap-4">
-        <p className="text-xl font-bold tracking-[-0.045em]">{APP_NAME}</p>
+        <Logo />
         <div className="flex min-w-0 items-center gap-2">
           <p className="hidden truncate text-sm text-muted sm:block">{user.email}</p>
           <LogOutButton />
