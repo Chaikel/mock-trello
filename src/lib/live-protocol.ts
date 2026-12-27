@@ -1,0 +1,25 @@
+import type { BoardEvent } from "@/lib/board-model";
+
+// What the browser and the WebSocket server say to each other.
+
+export const LIVE_PATH = "/live";
+
+/** Someone looking at the board, and the cards they have open. */
+export type Presence = { id: string; cards: string[] };
+
+export type ServerMessage =
+  | { type: "hello"; you: string; version: number; here: Presence[] }
+  | { type: "event"; event: BoardEvent }
+  | { type: "here"; here: Presence[] }
+  // Lets the browser notice a connection that died without closing.
+  | { type: "beat" };
+
+/** Changes aren't sent this way. They go through the server actions, which check them. */
+export type ClientMessage = { type: "open"; cardId: string | null };
+
+export const BEAT_MS = 25_000;
+
+/** Reasons for closing a connection that the page should be loaded again for. */
+export const CLOSE_LOGGED_OUT = 4401;
+export const CLOSE_NO_ACCESS = 4403;
+export const CLOSE_TRY_LATER = 1013;

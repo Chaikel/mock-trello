@@ -12,9 +12,15 @@ type Result = Awaited<ReturnType<typeof loadComments>>;
 /** Runs an action and shows the comments it returns. Gives back a message if it failed. */
 type Run = (action: Promise<Result>) => Promise<string | null>;
 
-type Props = { boardId: string; cardId: string; role: Role };
+type Props = {
+  boardId: string;
+  cardId: string;
+  role: Role;
+  /** Goes up when anyone changes the comments, so they're loaded again. */
+  changes: number;
+};
 
-export function Comments({ boardId, cardId, role }: Props) {
+export function Comments({ boardId, cardId, role, changes }: Props) {
   const [comments, setComments] = useState<Comment[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<Comment | null>(null);
@@ -37,7 +43,7 @@ export function Comments({ boardId, cardId, role }: Props) {
     load();
     window.addEventListener("focus", load);
     return () => window.removeEventListener("focus", load);
-  }, [boardId, cardId, run]);
+  }, [boardId, cardId, run, changes]);
 
   return (
     <section aria-labelledby={headingId} className="mt-8 border-t border-ink pt-5">

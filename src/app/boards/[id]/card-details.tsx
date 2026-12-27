@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Dialog } from "@/components/dialog";
 import { SmallButton } from "@/components/ui";
 import type { Card } from "@/lib/board-model";
@@ -5,14 +6,29 @@ import { DueDate } from "./card-item";
 import { Comments } from "./comments";
 import { Initial, useAssignees } from "./people";
 
-type Props = { boardId: string; card: Card; onClose: () => void };
+type Props = {
+  boardId: string;
+  card: Card;
+  isDeleted: boolean;
+  commentChanges: number;
+  onClose: () => void;
+};
+
+export function DeletedNote({ children }: { children?: ReactNode }) {
+  return (
+    <p role="status" className="border-l-[3px] border-danger py-1 pl-3 text-sm">
+      This card was deleted. {children}
+    </p>
+  );
+}
 
 /** A card as viewers see it, with nothing to edit. */
-export function CardDetails({ boardId, card, onClose }: Props) {
+export function CardDetails({ boardId, card, isDeleted, commentChanges, onClose }: Props) {
   const assignees = useAssignees(card.assignees);
   return (
     <Dialog title={card.title} onClose={onClose}>
       <div className="space-y-4">
+        {isDeleted && <DeletedNote />}
         {card.dueDate && (
           <p className="text-sm text-muted">
             <DueDate date={card.dueDate} />
@@ -37,7 +53,9 @@ export function CardDetails({ boardId, card, onClose }: Props) {
           </div>
         )}
       </div>
-      <Comments boardId={boardId} cardId={card.id} role="viewer" />
+      {!isDeleted && (
+        <Comments boardId={boardId} cardId={card.id} role="viewer" changes={commentChanges} />
+      )}
       <div className="mt-8 flex justify-end">
         <SmallButton look="quiet" onClick={onClose}>
           Close

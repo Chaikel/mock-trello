@@ -83,6 +83,8 @@ model Board {
   id        String        @id @default(cuid())
   title     String
   color     String
+  // Goes up with every change, so browsers can tell when they missed one.
+  version   Int           @default(0)
   userId    String
   user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
   lists     List[]

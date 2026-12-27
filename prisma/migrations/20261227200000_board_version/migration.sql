@@ -1,0 +1,2 @@
+-- AlterTable
+ALTER TABLE "board" ADD COLUMN "version" INTEGER NOT NULL DEFAULT 0;

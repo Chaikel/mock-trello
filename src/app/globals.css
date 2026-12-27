@@ -46,3 +46,66 @@ dialog[open] {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* People who are here now. White text is readable on all of them. */
+:root {
+  --person-1: #a8481f;
+  --person-2: #1f6b4f;
+  --person-3: #7a3b86;
+  --person-4: #0f6b7a;
+  --person-5: #b02e5f;
+  --person-6: #5b6414;
+  --person-7: #5147b5;
+  --person-8: #85590a;
+}
+
+.trace-edge {
+  background: var(--person);
+  border-radius: 3px 0 0 3px;
+}
+
+.mark-in {
+  animation: mark-in 200ms ease-out;
+}
+
+@keyframes mark-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* With reduced motion a trace just stays until it's removed. */
+@media (prefers-reduced-motion: no-preference) {
+  .trace-edge {
+    transform-origin: top;
+    animation: trace-draw 280ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+
+  .trace[data-look="brief"] {
+    animation: trace-fade 2600ms linear forwards;
+  }
+
+  .trace[data-look="long"] {
+    animation: trace-fade 7000ms linear forwards;
+  }
+
+  .trace[data-look="long"] .trace-edge {
+    animation: none;
+  }
+}
+
+@keyframes trace-draw {
+  from {
+    transform: scaleY(0);
+  }
+}
+
+@keyframes trace-fade {
+  0%,
+  65% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}

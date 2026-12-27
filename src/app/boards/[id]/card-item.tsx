@@ -3,6 +3,7 @@
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import type { Card } from "@/lib/board-model";
+import { CardMarks } from "./live-marks";
 import { Initial, useAssignees } from "./people";
 import { useToday } from "./use-browser";
 
@@ -14,7 +15,8 @@ export function CardFace({ card }: { card: Card }) {
   const assignees = useAssignees(card.assignees);
   return (
     <>
-      <p className="break-words whitespace-pre-wrap">{card.title}</p>
+      {/* The padding keeps clear of the initial that can appear in the corner. */}
+      <p className="pr-2 break-words whitespace-pre-wrap">{card.title}</p>
       {(card.dueDate || card.description || card.commentCount > 0 || assignees.length > 0) && (
         <div className="mt-2.5 flex min-h-5 items-center gap-2.5 text-xs text-muted">
           {card.dueDate && <DueDate date={card.dueDate} />}
@@ -89,20 +91,21 @@ export function CardItem({ card, listId, canEdit, disabled, onOpen }: Props) {
 
   if (!canEdit) {
     return (
-      <li>
+      <li data-glide={card.id}>
         <button
           type="button"
           onClick={onOpen}
-          className={`${face} block w-full border-hairline hover:border-ink`}
+          className={`${face} relative block w-full border-hairline hover:border-ink`}
         >
           <CardFace card={card} />
+          <CardMarks cardId={card.id} />
         </button>
       </li>
     );
   }
 
   return (
-    <li>
+    <li data-glide={card.id}>
       <div
         ref={setNodeRef}
         {...attributes}
@@ -120,9 +123,10 @@ export function CardItem({ card, listId, canEdit, disabled, onOpen }: Props) {
           }
         }}
         style={{ transform: CSS.Translate.toString(transform), transition }}
-        className={`${face} cursor-pointer select-none hover:border-ink ${isDragging ? "border-dashed border-line opacity-40" : "border-hairline"}`}
+        className={`${face} relative cursor-pointer select-none hover:border-ink ${isDragging ? "border-dashed border-line opacity-40" : "border-hairline"}`}
       >
         <CardFace card={card} />
+        <CardMarks cardId={card.id} />
       </div>
     </li>
   );

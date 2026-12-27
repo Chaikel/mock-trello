@@ -1,36 +1,18 @@
-import { useReducer, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { NETWORK_ERROR } from "@/lib/auth-client";
-import { applyChange, type Board, type Change } from "@/lib/board-model";
+import type { Board, Change } from "@/lib/board-model";
 import { saveChange } from "../actions";
-
-type Pending = { key: number; change: Change };
-type State = { saved: Board; pending: Pending[] };
-type Action =
-  | { type: "start"; item: Pending }
-  | { type: "finish"; item: Pending; ok: boolean }
-  | { type: "sync"; board: Board };
-
-function reducer(state: State, action: Action): State {
-  switch (action.type) {
-    case "start":
-      return { ...state, pending: [...state.pending, action.item] };
-    case "finish":
-      return {
-        saved: action.ok ? applyChange(state.saved, action.item.change) : state.saved,
-        pending: state.pending.filter((item) => item.key !== action.item.key),
-      };
-    case "sync":
-      return { ...state, saved: action.board };
-  }
-}
+import { boardReducer, isBehind, onScreen, startState } from "./board-state";
 
 /**
- * Shows changes at once and saves them in the background. The board on screen is
- * the last saved one plus the changes still being saved, so a change that fails
- * drops out without disturbing the others.
+ * Shows changes at once and saves them in the background. A change that fails
+ * drops out without disturbing the others. Changes other people save arrive
+ * through `dispatch`, and anything missed is loaded again.
  */
 export function useBoard(fromServer: Board) {
-  const [state, dispatch] = useReducer(reducer, { saved: fromServer, pending: [] });
+  const router = useRouter();
+  const [state, dispatch] = useReducer(boardReducer, fromServer, startState);
   const [error, setError] = useState<string | null>(null);
   const [synced, setSynced] = useState(fromServer);
   const nextKey = useRef(0);
@@ -40,22 +22,36 @@ export function useBoard(fromServer: Board) {
     dispatch({ type: "sync", board: fromServer });
   }
 
+  const behind = isBehind(state);
+  const { version } = state.saved;
+  useEffect(() => {
+    if (!behind) return;
+    const refresh = () => router.refresh();
+    // A moment for a missing event to turn up by itself, then again if that didn't help.
+    const soon = setTimeout(refresh, 200);
+    const again = setInterval(refresh, 5000);
+    return () => {
+      clearTimeout(soon);
+      clearInterval(again);
+    };
+  }, [behind, version, router]);
+
   async function change(change: Change) {
-    const item = { key: nextKey.current++, change };
+    const key = nextKey.current++;
     setError(null);
-    dispatch({ type: "start", item });
-    let message: string | null;
+    dispatch({ type: "start", key, change });
+    let result: Awaited<ReturnType<typeof saveChange>>;
     try {
-      message = await saveChange(fromServer.id, change);
+      result = await saveChange(fromServer.id, change);
     } catch {
-      message = NETWORK_ERROR;
+      result = { error: NETWORK_ERROR, version: null };
     }
-    dispatch({ type: "finish", item, ok: message === null });
-    if (message) setError(message);
+    dispatch({ type: "finish", key, version: result.version, by: "" });
+    if (result.error) setError(result.error);
   }
 
-  const board = state.pending.reduce((b, item) => applyChange(b, item.change), state.saved);
-  return { board, change, error, clearError: () => setError(null) };
+  const board = useMemo(() => onScreen(state), [state]);
+  return { state, board, dispatch, change, error, setError };
 }
 
 /** Made in the browser so a new card can be moved or edited before it's saved. */

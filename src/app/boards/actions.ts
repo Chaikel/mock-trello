@@ -28,11 +28,16 @@ async function attempt(work: () => Promise<unknown>) {
   return error;
 }
 
-// Each of these returns a message if it couldn't be saved.
-
+/** Returns the board's new version, or a message if the change couldn't be saved. */
 export async function saveChange(boardId: string, change: Change) {
-  return attempt(() => boards.saveChange(boardId, change));
+  let version: number | null = null;
+  const error = await attempt(async () => {
+    version = await boards.saveChange(boardId, change);
+  });
+  return { error, version };
 }
+
+// Each of these returns a message if it couldn't be saved.
 
 export async function sendInvite(boardId: string, input: { email: string; role: SharedRole }) {
   return attempt(() => sharing.sendInvite(boardId, input));

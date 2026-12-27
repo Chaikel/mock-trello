@@ -15,6 +15,7 @@ const board: Board = {
   id: "board",
   title: "Board",
   color: "sky",
+  version: 1,
   role: "owner",
   lists: [
     { id: "todo", title: "To do", cards: [card("a"), card("b"), card("c")] },
