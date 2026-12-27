@@ -18,6 +18,7 @@ import { horizontalListSortingStrategy, SortableContext } from "@dnd-kit/sortabl
 import Link from "next/link";
 import { useState } from "react";
 import { ConfirmDialog } from "@/components/dialog";
+import { Logo } from "@/components/logo";
 import { SmallButton } from "@/components/ui";
 import {
   COLOR_CLASS,
@@ -124,13 +125,16 @@ export function BoardView({ board: fromServer }: { board: Board }) {
     <div className="flex h-dvh flex-col">
       <div className={`h-2 shrink-0 ${COLOR_CLASS[board.color]}`} />
       <header className="shrink-0 px-5 pt-5 pb-6 sm:px-10 sm:pt-6 sm:pb-8">
-        <div className="-ml-1 flex h-10 items-center justify-between">
-          <Link href="/" className="rounded-[3px] px-1 text-sm font-medium text-muted hover:text-ink">
-            ← Boards
-          </Link>
+        <div className="flex h-10 items-center justify-between">
+          <div className="flex items-center gap-6">
+            <Logo />
+            <Link href="/" className="rounded-[3px] text-sm font-medium text-muted hover:text-ink">
+              ← Boards
+            </Link>
+          </div>
           <BoardSettings board={board} onSave={(fields) => change({ type: "updateBoard", ...fields })} />
         </div>
-        <h1 className="mt-2 line-clamp-2 text-4xl font-bold tracking-[-0.045em] break-words sm:text-6xl sm:leading-[1.05]">
+        <h1 className="mt-4 line-clamp-2 text-4xl font-bold tracking-[-0.045em] break-words sm:text-6xl sm:leading-[1.05]">
           {board.title}
         </h1>
       </header>
@@ -169,7 +173,7 @@ export function BoardView({ board: fromServer }: { board: Board }) {
                   onRename={(title) => change({ type: "renameList", id: list.id, title })}
                   onDelete={() => {
                     if (list.cards.length) setDeletingListId(list.id);
-                    else change({ type: "deleteList", id: list.id });
+                    else change({ type: "deleteList", id: list.id, cardCount: 0 });
                   }}
                   onAddCard={(title) =>
                     change({ type: "addCard", id: newId(), listId: list.id, title })
@@ -222,7 +226,11 @@ export function BoardView({ board: fromServer }: { board: Board }) {
           confirmLabel="Delete list"
           onConfirm={() => {
             setDeletingListId(null);
-            change({ type: "deleteList", id: deletingList.id });
+            change({
+              type: "deleteList",
+              id: deletingList.id,
+              cardCount: deletingList.cards.length,
+            });
           }}
           onClose={() => setDeletingListId(null)}
         >

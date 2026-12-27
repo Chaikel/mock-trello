@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { SmallButton } from "@/components/ui";
 
 type Props = {
@@ -14,11 +14,19 @@ type Props = {
 export function InlineForm({ label, placeholder, maxLength, onAdd }: Props) {
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
+  const [added, setAdded] = useState(0);
+  const form = useRef<HTMLFormElement>(null);
+
+  // What was just added can push the form off screen.
+  useEffect(() => {
+    if (added) form.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [added]);
 
   function add() {
     if (!text.trim()) return;
     onAdd(text.trim());
     setText("");
+    setAdded((count) => count + 1);
   }
 
   function close() {
@@ -40,6 +48,8 @@ export function InlineForm({ label, placeholder, maxLength, onAdd }: Props) {
 
   return (
     <form
+      ref={form}
+      className="scroll-mx-5 sm:scroll-mx-10"
       onSubmit={(event) => {
         event.preventDefault();
         add();

@@ -24,7 +24,8 @@ export type Change =
   | { type: "addList"; id: string; title: string }
   | { type: "renameList"; id: string; title: string }
   | { type: "moveList"; id: string; index: number }
-  | { type: "deleteList"; id: string }
+  // cardCount is how many cards the user could see, so unseen ones aren't deleted.
+  | { type: "deleteList"; id: string; cardCount: number }
   | { type: "addCard"; id: string; listId: string; title: string }
   | ({ type: "updateCard" } & Card)
   | { type: "moveCard"; id: string; listId: string; index: number }

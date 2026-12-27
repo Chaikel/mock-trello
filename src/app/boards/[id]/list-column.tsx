@@ -25,6 +25,8 @@ const stop = (event: SyntheticEvent) => event.stopPropagation();
 
 export function ListColumn({ list, movingList, onRename, onDelete, onAddCard, onOpenCard }: Props) {
   const [renaming, setRenaming] = useState(false);
+  // After Enter or Escape, focus goes back to the name. Clicking away leaves it alone.
+  const [refocus, setRefocus] = useState(false);
   const {
     attributes,
     listeners,
@@ -35,8 +37,13 @@ export function ListColumn({ list, movingList, onRename, onDelete, onAddCard, on
     isDragging,
   } = useSortable({ id: list.id, data: { type: "list", listId: list.id } });
 
-  function rename(title: string) {
+  function stopRenaming(byKeyboard: boolean) {
     setRenaming(false);
+    setRefocus(byKeyboard);
+  }
+
+  function rename(title: string, byKeyboard: boolean) {
+    stopRenaming(byKeyboard);
     if (title.trim() && title.trim() !== list.title) onRename(title.trim());
   }
 
@@ -54,12 +61,16 @@ export function ListColumn({ list, movingList, onRename, onDelete, onAddCard, on
             defaultValue={list.title}
             maxLength={MAX_NAME}
             onFocus={(event) => event.currentTarget.select()}
-            onBlur={(event) => rename(event.currentTarget.value)}
+            onBlur={(event) => rename(event.currentTarget.value, false)}
             onKeyDown={(event) => {
               event.stopPropagation();
               if (event.nativeEvent.isComposing) return;
-              if (event.key === "Enter") rename(event.currentTarget.value);
-              if (event.key === "Escape") setRenaming(false);
+              if (event.key === "Enter") {
+                // Otherwise the same key press also clicks the name once it has focus.
+                event.preventDefault();
+                rename(event.currentTarget.value, true);
+              }
+              if (event.key === "Escape") stopRenaming(true);
             }}
             onMouseDown={stop}
             onTouchStart={stop}
@@ -69,6 +80,7 @@ export function ListColumn({ list, movingList, onRename, onDelete, onAddCard, on
           <h2 className="min-w-0 flex-1">
             <button
               type="button"
+              autoFocus={refocus}
               title="Rename list"
               onClick={() => setRenaming(true)}
               className="flex min-h-9 w-full cursor-[inherit] items-center gap-2 rounded-[3px] text-left font-semibold tracking-[-0.01em]"

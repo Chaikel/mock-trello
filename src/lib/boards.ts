@@ -200,9 +200,20 @@ export async function saveChange(boardId: string, change: Change) {
         return;
       }
 
-      case "deleteList":
-        mustMatch(await tx.list.deleteMany({ where: listWhere(change.id) }));
+      case "deleteList": {
+        const list = await tx.list.findFirst({
+          where: listWhere(change.id),
+          select: { id: true, _count: { select: { cards: true } } },
+        });
+        if (!list) throw gone();
+        if (list._count.cards > index(change.cardCount)) {
+          throw new BoardError(
+            "That list has new cards you hadn't seen, so it wasn't deleted. Check them and try again.",
+          );
+        }
+        await tx.list.delete({ where: { id: list.id } });
         return;
+      }
 
       case "addCard": {
         const list = await tx.list.findFirst({ where: listWhere(change.listId) });
