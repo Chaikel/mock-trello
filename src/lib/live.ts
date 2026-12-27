@@ -7,7 +7,10 @@ import type { BoardEvent } from "@/lib/board-model";
 
 export type Publish = (boardId: string, event: BoardEvent) => void;
 
-const shared = globalThis as unknown as { lineupPublish?: Publish };
+/** Tells people, wherever they are in the app, that their notifications changed. */
+export type TellPeople = (userIds: Iterable<string>) => void;
+
+const shared = globalThis as unknown as { lineupPublish?: Publish; lineupTellPeople?: TellPeople };
 
 /** Sends an event to everyone looking at the board. Call it once the change is committed. */
 export function publish(boardId: string, event: BoardEvent) {
@@ -17,6 +20,19 @@ export function publish(boardId: string, event: BoardEvent) {
     // The change is already saved, so this mustn't make it look like it failed.
     console.error("Couldn't send a live update:", error);
   }
+}
+
+/** Call it once the change is committed. */
+export function tellPeople(userIds: Iterable<string>) {
+  try {
+    shared.lineupTellPeople?.(userIds);
+  } catch (error) {
+    console.error("Couldn't send a live update:", error);
+  }
+}
+
+export function setTellPeople(tell: TellPeople | undefined) {
+  shared.lineupTellPeople = tell;
 }
 
 export function setPublisher(publisher: Publish | undefined) {

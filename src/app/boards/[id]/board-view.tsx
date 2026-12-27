@@ -16,6 +16,7 @@ import {
 } from "@dnd-kit/core";
 import { horizontalListSortingStrategy, SortableContext } from "@dnd-kit/sortable";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { ConfirmDialog } from "@/components/dialog";
@@ -30,6 +31,7 @@ import {
   type List,
   type Sharing,
 } from "@/lib/board-model";
+import { Bell } from "../../notifications/bell";
 import { BoardSettings } from "./board-settings";
 import { isDeletedByWaiting } from "./board-state";
 import { CardDetails } from "./card-details";
@@ -46,13 +48,26 @@ import { newId, useBoard } from "./use-board";
 import { useReducedMotion } from "./use-browser";
 import { useLive } from "./use-live";
 
-export function BoardView({ board: fromServer, sharing }: { board: Board; sharing: Sharing }) {
+type Props = { board: Board; sharing: Sharing; unread: number };
+
+export function BoardView({ board: fromServer, sharing, unread }: Props) {
   const { state, board, dispatch, change, error, setError } = useBoard(fromServer);
   const clearError = () => setError(null);
   // While a card is dragged, the lists as they'd be if it were dropped now.
   const [preview, setPreview] = useState<List[] | null>(null);
   const [dragging, setDragging] = useState<{ id: string; type: "card" | "list" } | null>(null);
   const [openCardId, setOpenCardId] = useState<string | null>(null);
+  // A link to a card opens it. The address then goes back to the board's own, so the
+  // same link works again after the card is closed.
+  const linkedCardId = useSearchParams().get("card");
+  const [lastLinked, setLastLinked] = useState<string | null>(null);
+  if (linkedCardId !== lastLinked) {
+    setLastLinked(linkedCardId);
+    if (linkedCardId) setOpenCardId(linkedCardId);
+  }
+  useEffect(() => {
+    if (linkedCardId) window.history.replaceState(null, "", window.location.pathname);
+  }, [linkedCardId]);
   // The open card as last seen, so it stays readable if someone deletes it.
   const [lastOpenCard, setLastOpenCard] = useState<Card | null>(null);
   const [deletingListId, setDeletingListId] = useState<string | null>(null);
@@ -192,6 +207,11 @@ export function BoardView({ board: fromServer, sharing }: { board: Board; sharin
                     onSave={(fields) => change({ type: "updateBoard", ...fields })}
                   />
                 )}
+                <Bell
+                  unread={unread}
+                  openCardId={foundCard ? openCardId : null}
+                  here={{ boardId: board.id, openCard: setOpenCardId }}
+                />
               </div>
             </div>
             <h1 className="mt-4 line-clamp-2 text-4xl font-bold tracking-[-0.045em] break-words sm:text-6xl sm:leading-[1.05]">

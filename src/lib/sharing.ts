@@ -10,7 +10,8 @@ import {
 import { BoardError, id, invalid, requireRole, requireUserId, sharedRole, visibleTo } from "@/lib/boards";
 import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
-import { nextVersion, publish } from "@/lib/live";
+import { nextVersion, publish, tellPeople } from "@/lib/live";
+import { addNotifications, peopleNotified } from "@/lib/notify";
 
 // Who can open a board. Someone invited has no access until they accept.
 
@@ -121,7 +122,7 @@ export async function getInvitations(): Promise<Invitation[]> {
 
 export async function sendInvite(boardId: string, input: { email: string; role: SharedRole }) {
   const userId = await requireUserId();
-  await db.$transaction(async (tx) => {
+  const told = await db.$transaction(async (tx) => {
     const board = await requireRole(tx, boardId, userId, "owner");
     const email = emailAddress(input?.email);
     const newRole = role(input.role);
@@ -140,21 +141,31 @@ export async function sendInvite(boardId: string, input: { email: string; role: 
     if (await tx.boardInvite.findUnique({ where: both })) {
       throw new BoardError(`${email} already has an invitation to this board.`);
     }
-    await tx.boardInvite.create({
+    const invite = await tx.boardInvite.create({
       data: { boardId: board, userId: person.id, invitedById: userId, role: newRole },
     });
+    return addNotifications(tx, [person.id], {
+      type: "invite",
+      actorId: userId,
+      boardId: board,
+      inviteId: invite.id,
+      role: newRole,
+    });
   });
+  tellPeople(told);
 }
 
 export async function cancelInvite(boardId: string, inviteId: string) {
   const userId = await requireUserId();
-  await db.$transaction(async (tx) => {
+  const told = await db.$transaction(async (tx) => {
     const board = await requireRole(tx, boardId, userId, "owner");
-    const { count } = await tx.boardInvite.deleteMany({
-      where: { id: id(inviteId), boardId: board },
-    });
+    const where = { id: id(inviteId), boardId: board };
+    const people = await peopleNotified(tx, { invite: where });
+    const { count } = await tx.boardInvite.deleteMany({ where });
     if (!count) throw inviteGone();
+    return people;
   });
+  tellPeople(told);
 }
 
 export async function acceptInvite(inviteId: string) {
@@ -166,50 +177,89 @@ export async function acceptInvite(inviteId: string) {
     await tx.boardMember.create({
       data: { boardId: invite.boardId, userId, role: sharedRole(invite.role) },
     });
-    return { boardId: invite.boardId, version: await nextVersion(tx, invite.boardId) };
+    const { boardId } = invite;
+    // From an earlier time on this board, such as being removed from it.
+    await tx.notification.deleteMany({ where: { userId, boardId } });
+    const board = await tx.board.findUniqueOrThrow({
+      where: { id: boardId },
+      select: { userId: true },
+    });
+    const told = await addNotifications(tx, [board.userId], {
+      type: "joined",
+      actorId: userId,
+      boardId,
+    });
+    return { boardId, version: await nextVersion(tx, boardId), told };
   });
   peopleChanged(joined.boardId, userId, joined.version);
+  tellPeople([userId, ...joined.told]);
 }
 
 export async function declineInvite(inviteId: string) {
   const userId = await requireUserId();
   const { count } = await db.boardInvite.deleteMany({ where: { id: id(inviteId), userId } });
   if (!count) throw inviteGone();
+  tellPeople([userId]);
 }
 
 export async function changeRole(boardId: string, memberId: string, newRole: SharedRole) {
   const userId = await requireUserId();
-  const version = await db.$transaction(async (tx) => {
-    const board = await requireRole(tx, boardId, userId, "owner");
-    const { count } = await tx.boardMember.updateMany({
-      where: { id: id(memberId), boardId: board },
-      data: { role: role(newRole) },
-    });
-    if (!count) throw memberGone();
-    return nextVersion(tx, board);
-  });
-  peopleChanged(boardId, userId, version);
-}
-
-export async function removeMember(boardId: string, memberId: string) {
-  const userId = await requireUserId();
+  let told: string[] = [];
   const version = await db.$transaction(async (tx) => {
     const board = await requireRole(tx, boardId, userId, "owner");
     const member = await tx.boardMember.findFirst({
       where: { id: id(memberId), boardId: board },
     });
     if (!member) throw memberGone();
-    await endMembership(tx, board, member.userId);
+    const next = role(newRole);
+    if (next !== member.role) {
+      await tx.boardMember.update({ where: { id: member.id }, data: { role: next } });
+      // Only the role they have now matters.
+      await tx.notification.deleteMany({
+        where: { type: "role", boardId: board, userId: member.userId },
+      });
+      told = await addNotifications(tx, [member.userId], {
+        type: "role",
+        actorId: userId,
+        boardId: board,
+        role: next,
+      });
+    }
     return nextVersion(tx, board);
   });
   peopleChanged(boardId, userId, version);
+  tellPeople(told);
 }
 
-/** Their comments stay, but their cards are free for someone else. */
+export async function removeMember(boardId: string, memberId: string) {
+  const userId = await requireUserId();
+  let told: string[] = [];
+  const version = await db.$transaction(async (tx) => {
+    const board = await requireRole(tx, boardId, userId, "owner");
+    const member = await tx.boardMember.findFirst({
+      where: { id: id(memberId), boardId: board },
+      select: { userId: true, board: { select: { title: true } } },
+    });
+    if (!member) throw memberGone();
+    await endMembership(tx, board, member.userId);
+    told = await addNotifications(tx, [member.userId], {
+      type: "removed",
+      actorId: userId,
+      boardId: board,
+      boardTitle: member.board.title,
+    });
+    return nextVersion(tx, board);
+  });
+  peopleChanged(boardId, userId, version);
+  tellPeople(told);
+}
+
+/** Their comments stay, but their cards are free for someone else and their notifications go. */
 async function endMembership(tx: Prisma.TransactionClient, boardId: string, userId: string) {
   const { count } = await tx.boardMember.deleteMany({ where: { boardId, userId } });
   if (!count) return false;
   await tx.cardAssignee.deleteMany({ where: { userId, card: { list: { boardId } } } });
+  await tx.notification.deleteMany({ where: { userId, boardId } });
   return true;
 }
 
@@ -219,5 +269,7 @@ export async function leaveBoard(boardId: string) {
   const version = await db.$transaction(async (tx) =>
     (await endMembership(tx, id(boardId), userId)) ? nextVersion(tx, boardId) : null,
   );
-  if (version !== null) peopleChanged(boardId, userId, version);
+  if (version === null) return;
+  peopleChanged(boardId, userId, version);
+  tellPeople([userId]);
 }

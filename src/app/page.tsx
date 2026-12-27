@@ -6,9 +6,11 @@ import { Logo } from "@/components/logo";
 import { RefreshOnFocus } from "@/components/refresh-on-focus";
 import { COLOR_CLASS, ROLE_NAME } from "@/lib/board-model";
 import { getBoards, getUser } from "@/lib/boards";
+import { getUnreadCount } from "@/lib/notifications";
 import { getInvitations } from "@/lib/sharing";
 import { Invitations } from "./boards/invitations";
 import { NewBoard } from "./boards/new-board";
+import { Bell } from "./notifications/bell";
 
 export const metadata: Metadata = { title: "Boards" };
 
@@ -18,7 +20,11 @@ export const instant = false;
 export default async function HomePage() {
   const user = await getUser();
   if (!user) redirect("/login");
-  const [boards, invitations] = await Promise.all([getBoards(), getInvitations()]);
+  const [boards, invitations, unread] = await Promise.all([
+    getBoards(),
+    getInvitations(),
+    getUnreadCount(),
+  ]);
 
   return (
     <div className="mx-auto max-w-7xl px-5 pb-20 sm:px-10">
@@ -27,6 +33,7 @@ export default async function HomePage() {
         <Logo />
         <div className="flex min-w-0 items-center gap-2">
           <p className="hidden truncate text-sm text-muted sm:block">{user.email}</p>
+          <Bell unread={unread} refreshPage />
           <LogOutButton />
         </div>
       </header>

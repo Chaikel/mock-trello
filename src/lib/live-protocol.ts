@@ -4,6 +4,8 @@ import type { BoardEvent } from "@/lib/board-model";
 
 export const LIVE_PATH = "/live";
 
+// Connecting with a board gives its changes. Without one, it gives your notifications.
+
 /** Someone looking at the board, and the cards they have open. */
 export type Presence = { id: string; cards: string[] };
 
@@ -11,6 +13,9 @@ export type ServerMessage =
   | { type: "hello"; you: string; version: number; here: Presence[] }
   | { type: "event"; event: BoardEvent }
   | { type: "here"; here: Presence[] }
+  // Your notifications changed, or you just connected. It never says what they are:
+  // the browser loads them, which checks who is asking.
+  | { type: "notices" }
   // Lets the browser notice a connection that died without closing.
   | { type: "beat" };
 

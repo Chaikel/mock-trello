@@ -25,6 +25,8 @@ model User {
   sentInvites   BoardInvite[]  @relation("inviter")
   assignments   CardAssignee[]
   comments      Comment[]
+  notifications Notification[] @relation("recipient")
+  notified      Notification[] @relation("actor")
 
   @@map("user")
 }
@@ -80,18 +82,19 @@ model Verification {
 
 // A board has one owner, `user`. Everyone else who can open it is in `members`.
 model Board {
-  id        String        @id @default(cuid())
-  title     String
-  color     String
+  id            String         @id @default(cuid())
+  title         String
+  color         String
   // Goes up with every change, so browsers can tell when they missed one.
-  version   Int           @default(0)
-  userId    String
-  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
-  lists     List[]
-  members   BoardMember[]
-  invites   BoardInvite[]
-  createdAt DateTime      @default(now())
-  updatedAt DateTime      @updatedAt
+  version       Int            @default(0)
+  userId        String
+  user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  lists         List[]
+  members       BoardMember[]
+  invites       BoardInvite[]
+  notifications Notification[]
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
 
   @@index([userId])
   @@map("board")
@@ -115,16 +118,17 @@ model BoardMember {
 
 // An invitation waiting for an answer. It gives no access, and is deleted once answered.
 model BoardInvite {
-  id          String   @id @default(cuid())
+  id            String         @id @default(cuid())
   // "editor" or "viewer"
-  role        String
-  boardId     String
-  board       Board    @relation(fields: [boardId], references: [id], onDelete: Cascade)
-  userId      String
-  user        User     @relation("invited", fields: [userId], references: [id], onDelete: Cascade)
-  invitedById String
-  invitedBy   User     @relation("inviter", fields: [invitedById], references: [id], onDelete: Cascade)
-  createdAt   DateTime @default(now())
+  role          String
+  boardId       String
+  board         Board          @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  userId        String
+  user          User           @relation("invited", fields: [userId], references: [id], onDelete: Cascade)
+  invitedById   String
+  invitedBy     User           @relation("inviter", fields: [invitedById], references: [id], onDelete: Cascade)
+  notifications Notification[]
+  createdAt     DateTime       @default(now())
 
   @@unique([boardId, userId])
   @@index([userId])
@@ -145,18 +149,19 @@ model List {
 }
 
 model Card {
-  id          String         @id @default(cuid())
-  title       String
-  description String         @default("")
+  id            String         @id @default(cuid())
+  title         String
+  description   String         @default("")
   // A calendar day (YYYY-MM-DD), so it reads the same in every time zone.
-  dueDate     String?
-  position    Int
-  listId      String
-  list        List           @relation(fields: [listId], references: [id], onDelete: Cascade)
-  assignees   CardAssignee[]
-  comments    Comment[]
-  createdAt   DateTime       @default(now())
-  updatedAt   DateTime       @updatedAt
+  dueDate       String?
+  position      Int
+  listId        String
+  list          List           @relation(fields: [listId], references: [id], onDelete: Cascade)
+  assignees     CardAssignee[]
+  comments      Comment[]
+  notifications Notification[]
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
 
   @@index([listId, position])
   @@map("card")
@@ -178,16 +183,50 @@ model CardAssignee {
 
 // Kept when the author leaves the board.
 model Comment {
-  id        String    @id @default(cuid())
-  text      String
-  cardId    String
-  card      Card      @relation(fields: [cardId], references: [id], onDelete: Cascade)
-  authorId  String
-  author    User      @relation(fields: [authorId], references: [id], onDelete: Cascade)
-  createdAt DateTime  @default(now())
-  editedAt  DateTime?
+  id            String         @id @default(cuid())
+  text          String
+  cardId        String
+  card          Card           @relation(fields: [cardId], references: [id], onDelete: Cascade)
+  authorId      String
+  author        User           @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  createdAt     DateTime       @default(now())
+  editedAt      DateTime?
+  notifications Notification[]
 
   @@index([cardId, createdAt])
   @@index([authorId])
   @@map("comment")
+}
+
+// Something one person should know about. Deleting what it's about deletes it too.
+model Notification {
+  id         String       @id @default(cuid())
+  // One of NOTIFICATION_TYPES in src/lib/notification-model.ts
+  type       String
+  userId     String
+  user       User         @relation("recipient", fields: [userId], references: [id], onDelete: Cascade)
+  actorId    String
+  actor      User         @relation("actor", fields: [actorId], references: [id], onDelete: Cascade)
+  boardId    String
+  board      Board        @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  cardId     String?
+  card       Card?        @relation(fields: [cardId], references: [id], onDelete: Cascade)
+  commentId  String?
+  comment    Comment?     @relation(fields: [commentId], references: [id], onDelete: Cascade)
+  inviteId   String?
+  invite     BoardInvite? @relation(fields: [inviteId], references: [id], onDelete: Cascade)
+  // The role offered or given, for "invite" and "role".
+  role       String?
+  // The board's name at the time, for "removed", as they can't see the board any more.
+  boardTitle String?
+  createdAt  DateTime     @default(now())
+  readAt     DateTime?
+
+  @@index([userId, readAt, createdAt])
+  @@index([actorId])
+  @@index([boardId])
+  @@index([cardId])
+  @@index([commentId])
+  @@index([inviteId])
+  @@map("notification")
 }
