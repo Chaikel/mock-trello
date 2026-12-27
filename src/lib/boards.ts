@@ -10,12 +10,14 @@ import {
   MAX_NAME,
   type Board,
   type BoardColor,
+  type CardFields,
   type Change,
   type Role,
   type SharedRole,
 } from "@/lib/board-model";
 import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
+import { nextVersion, publish } from "@/lib/live";
 
 // Every read and write of a board goes through this file, sharing.ts or comments.ts,
 // and each one checks who is logged in and what their role on the board lets them do.
@@ -35,6 +37,22 @@ export async function requireUserId() {
   const user = await getUser();
   if (!user) throw new BoardError("You've been logged out. Log in again to save changes.");
   return user.id;
+}
+
+/** Who is asking for live updates, and whether they can open the board. */
+export async function getLiveAccess(boardId: string) {
+  // Checked again and again while a board is open, which mustn't keep a login alive.
+  const session = await auth.api.getSession({
+    headers: await headers(),
+    query: { disableRefresh: true },
+  });
+  if (!session) return { userId: null, version: null };
+  const userId = session.user.id;
+  const board = await db.board.findFirst({
+    where: { id: boardId, ...visibleTo(userId) },
+    select: { version: true },
+  });
+  return { userId, version: board?.version ?? null };
 }
 
 /** Matches boards someone owns or has joined. An invitation alone isn't enough. */
@@ -137,39 +155,44 @@ export async function getBoards() {
 /** Returns null for a board that doesn't exist or isn't shared with this user. */
 export const getBoard = cache(async (boardId: string): Promise<Board | null> => {
   const userId = await requireUserId();
-  const board = await db.board.findFirst({
-    where: { id: boardId, ...visibleTo(userId) },
-    select: {
-      id: true,
-      title: true,
-      color: true,
-      userId: true,
-      members: { where: { userId }, select: { role: true } },
-      lists: {
-        orderBy: { position: "asc" },
-        select: {
-          id: true,
-          title: true,
-          cards: {
-            orderBy: { position: "asc" },
-            select: {
-              id: true,
-              title: true,
-              description: true,
-              dueDate: true,
-              assignees: { orderBy: { createdAt: "asc" }, select: { userId: true } },
-              _count: { select: { comments: true } },
+  // In a transaction, so the version matches the lists and cards it comes with.
+  const board = await db.$transaction((tx) =>
+    tx.board.findFirst({
+      where: { id: boardId, ...visibleTo(userId) },
+      select: {
+        id: true,
+        title: true,
+        color: true,
+        version: true,
+        userId: true,
+        members: { where: { userId }, select: { role: true } },
+        lists: {
+          orderBy: { position: "asc" },
+          select: {
+            id: true,
+            title: true,
+            cards: {
+              orderBy: { position: "asc" },
+              select: {
+                id: true,
+                title: true,
+                description: true,
+                dueDate: true,
+                assignees: { orderBy: { createdAt: "asc" }, select: { userId: true } },
+                _count: { select: { comments: true } },
+              },
             },
           },
         },
       },
-    },
-  });
+    }),
+  );
   return (
     board && {
       id: board.id,
       title: board.title,
       color: board.color as BoardColor,
+      version: board.version,
       role: board.userId === userId ? "owner" : sharedRole(board.members[0].role),
       lists: board.lists.map((list) => ({
         ...list,
@@ -203,163 +226,166 @@ export async function deleteBoard(boardId: string) {
   await db.$transaction(async (tx) => {
     await tx.board.delete({ where: { id: await requireRole(tx, boardId, userId, "owner") } });
   });
+  // Nobody can open it any more, so this disconnects everyone.
+  publish(boardId, { type: "people", version: 0, by: userId });
 }
 
+/** Saves a change and sends it to everyone on the board. Returns the board's new version. */
 export async function saveChange(boardId: string, change: Change) {
   const userId = await requireUserId();
-
-  await db.$transaction(async (tx) => {
-    // The board's name and color are the owner's. Editors change what's on it.
-    const needed = change.type === "updateBoard" ? "owner" : "editor";
-    const board = { id: await requireRole(tx, boardId, userId, needed) };
-
-    // From here on, every query is limited to this board.
-    const listWhere = (listId: unknown) => ({ id: id(listId), boardId: board.id });
-    const cardWhere = (cardId: unknown) => ({ id: id(cardId), list: { boardId: board.id } });
-    const mustMatch = ({ count }: { count: number }) => {
-      if (!count) throw gone();
-    };
-
-    switch (change.type) {
-      case "updateBoard":
-        await tx.board.update({
-          where: { id: board.id },
-          data: { title: text(change.title, MAX_NAME), color: color(change.color) },
-        });
-        return;
-
-      case "addList": {
-        const last = await tx.list.aggregate({
-          where: { boardId: board.id },
-          _max: { position: true },
-        });
-        await tx.list.create({
-          data: {
-            id: id(change.id),
-            title: text(change.title, MAX_NAME),
-            boardId: board.id,
-            position: (last._max.position ?? -1) + 1,
-          },
-        });
-        return;
-      }
-
-      case "renameList":
-        mustMatch(
-          await tx.list.updateMany({
-            where: listWhere(change.id),
-            data: { title: text(change.title, MAX_NAME) },
-          }),
-        );
-        return;
-
-      case "moveList": {
-        const list = await tx.list.findFirst({ where: listWhere(change.id) });
-        if (!list) throw gone();
-        const others = await tx.list.findMany({
-          where: { boardId: board.id, id: { not: list.id } },
-          orderBy: { position: "asc" },
-        });
-        const ordered = insertAt(others, list, index(change.index));
-        for (const [position, item] of ordered.entries()) {
-          if (item.position === position) continue;
-          await tx.list.update({ where: { id: item.id }, data: { position } });
-        }
-        return;
-      }
-
-      case "deleteList": {
-        const list = await tx.list.findFirst({
-          where: listWhere(change.id),
-          select: { id: true, _count: { select: { cards: true } } },
-        });
-        if (!list) throw gone();
-        if (list._count.cards > index(change.cardCount)) {
-          throw new BoardError(
-            "That list has new cards you hadn't seen, so it wasn't deleted. Check them and try again.",
-          );
-        }
-        await tx.list.delete({ where: { id: list.id } });
-        return;
-      }
-
-      case "addCard": {
-        const list = await tx.list.findFirst({ where: listWhere(change.listId) });
-        if (!list) throw gone();
-        const last = await tx.card.aggregate({
-          where: { listId: list.id },
-          _max: { position: true },
-        });
-        await tx.card.create({
-          data: {
-            id: id(change.id),
-            title: text(change.title, MAX_CARD_TITLE),
-            listId: list.id,
-            position: (last._max.position ?? -1) + 1,
-          },
-        });
-        return;
-      }
-
-      case "updateCard":
-        mustMatch(
-          await tx.card.updateMany({
-            where: cardWhere(change.id),
-            data: {
-              title: text(change.title, MAX_CARD_TITLE),
-              description: description(change.description),
-              dueDate: dueDate(change.dueDate),
-            },
-          }),
-        );
-        return;
-
-      case "assignCard":
-      case "unassignCard": {
-        const card = await tx.card.findFirst({ where: cardWhere(change.id) });
-        if (!card) throw gone();
-        const userId = change.personId;
-        if (typeof userId !== "string") throw invalid();
-        if (change.type === "unassignCard") {
-          await tx.cardAssignee.deleteMany({ where: { cardId: card.id, userId } });
-          return;
-        }
-        if (!(await tx.board.findFirst({ where: { id: board.id, ...visibleTo(userId) } }))) {
-          throw new BoardError("That person isn't on this board, so the card wasn't assigned.");
-        }
-        await tx.cardAssignee.upsert({
-          where: { cardId_userId: { cardId: card.id, userId } },
-          create: { cardId: card.id, userId },
-          update: {},
-        });
-        return;
-      }
-
-      case "moveCard": {
-        const card = await tx.card.findFirst({ where: cardWhere(change.id) });
-        const list = await tx.list.findFirst({ where: listWhere(change.listId) });
-        if (!card || !list) throw gone();
-        const others = await tx.card.findMany({
-          where: { listId: list.id, id: { not: card.id } },
-          orderBy: { position: "asc" },
-        });
-        const ordered = insertAt(others, card, index(change.index));
-        for (const [position, item] of ordered.entries()) {
-          if (item.position === position && item.listId === list.id) continue;
-          await tx.card.update({
-            where: { id: item.id },
-            data: { position, listId: list.id },
-          });
-        }
-        return;
-      }
-
-      case "deleteCard":
-        mustMatch(await tx.card.deleteMany({ where: cardWhere(change.id) }));
-        return;
-
-      default:
-        throw invalid();
-    }
+  const saved = await db.$transaction(async (tx) => {
+    const applied = await applyToDatabase(tx, userId, boardId, change);
+    return { change: applied, version: await nextVersion(tx, boardId) };
   });
+  publish(boardId, { type: "change", by: userId, ...saved });
+  return saved.version;
+}
+
+/** Returns the change as it was saved: checked, trimmed, and with nothing extra in it. */
+async function applyToDatabase(
+  tx: Prisma.TransactionClient,
+  userId: string,
+  boardId: string,
+  change: Change,
+): Promise<Change> {
+  // The board's name and color are the owner's. Editors change what's on it.
+  const needed = change.type === "updateBoard" ? "owner" : "editor";
+  const board = { id: await requireRole(tx, boardId, userId, needed) };
+
+  // From here on, every query is limited to this board.
+  const listWhere = (listId: unknown) => ({ id: id(listId), boardId: board.id });
+  const cardWhere = (cardId: unknown) => ({ id: id(cardId), list: { boardId: board.id } });
+  const mustMatch = ({ count }: { count: number }) => {
+    if (!count) throw gone();
+  };
+
+  switch (change.type) {
+    case "updateBoard": {
+      const data = { title: text(change.title, MAX_NAME), color: color(change.color) };
+      await tx.board.update({ where: { id: board.id }, data });
+      return { type: "updateBoard", ...data };
+    }
+
+    case "addList": {
+      const last = await tx.list.aggregate({
+        where: { boardId: board.id },
+        _max: { position: true },
+      });
+      const data = { id: id(change.id), title: text(change.title, MAX_NAME) };
+      await tx.list.create({
+        data: { ...data, boardId: board.id, position: (last._max.position ?? -1) + 1 },
+      });
+      return { type: "addList", ...data };
+    }
+
+    case "renameList": {
+      const data = { title: text(change.title, MAX_NAME) };
+      mustMatch(await tx.list.updateMany({ where: listWhere(change.id), data }));
+      return { type: "renameList", id: change.id, ...data };
+    }
+
+    case "moveList": {
+      const list = await tx.list.findFirst({ where: listWhere(change.id) });
+      if (!list) throw gone();
+      const others = await tx.list.findMany({
+        where: { boardId: board.id, id: { not: list.id } },
+        orderBy: { position: "asc" },
+      });
+      const ordered = insertAt(others, list, index(change.index));
+      for (const [position, item] of ordered.entries()) {
+        if (item.position === position) continue;
+        await tx.list.update({ where: { id: item.id }, data: { position } });
+      }
+      return { type: "moveList", id: list.id, index: change.index };
+    }
+
+    case "deleteList": {
+      const list = await tx.list.findFirst({
+        where: listWhere(change.id),
+        select: { id: true, _count: { select: { cards: true } } },
+      });
+      if (!list) throw gone();
+      if (list._count.cards > index(change.cardCount)) {
+        throw new BoardError(
+          "That list has new cards you hadn't seen, so it wasn't deleted. Check them and try again.",
+        );
+      }
+      await tx.list.delete({ where: { id: list.id } });
+      return { type: "deleteList", id: list.id, cardCount: change.cardCount };
+    }
+
+    case "addCard": {
+      const list = await tx.list.findFirst({ where: listWhere(change.listId) });
+      if (!list) throw gone();
+      const last = await tx.card.aggregate({
+        where: { listId: list.id },
+        _max: { position: true },
+      });
+      const data = {
+        id: id(change.id),
+        title: text(change.title, MAX_CARD_TITLE),
+        listId: list.id,
+      };
+      await tx.card.create({ data: { ...data, position: (last._max.position ?? -1) + 1 } });
+      return { type: "addCard", ...data };
+    }
+
+    case "updateCard": {
+      const data: Partial<Omit<CardFields, "id">> = {};
+      if (change.title !== undefined) data.title = text(change.title, MAX_CARD_TITLE);
+      if (change.description !== undefined) data.description = description(change.description);
+      if (change.dueDate !== undefined) data.dueDate = dueDate(change.dueDate);
+      if (!Object.keys(data).length) throw invalid();
+      mustMatch(await tx.card.updateMany({ where: cardWhere(change.id), data }));
+      return { type: "updateCard", id: change.id, ...data };
+    }
+
+    case "assignCard":
+    case "unassignCard": {
+      const card = await tx.card.findFirst({ where: cardWhere(change.id) });
+      if (!card) throw gone();
+      const personId = change.personId;
+      if (typeof personId !== "string") throw invalid();
+      const saved = { type: change.type, id: card.id, personId };
+      if (change.type === "unassignCard") {
+        await tx.cardAssignee.deleteMany({ where: { cardId: card.id, userId: personId } });
+        return saved;
+      }
+      if (!(await tx.board.findFirst({ where: { id: board.id, ...visibleTo(personId) } }))) {
+        throw new BoardError("That person isn't on this board, so the card wasn't assigned.");
+      }
+      await tx.cardAssignee.upsert({
+        where: { cardId_userId: { cardId: card.id, userId: personId } },
+        create: { cardId: card.id, userId: personId },
+        update: {},
+      });
+      return saved;
+    }
+
+    case "moveCard": {
+      const card = await tx.card.findFirst({ where: cardWhere(change.id) });
+      const list = await tx.list.findFirst({ where: listWhere(change.listId) });
+      if (!card || !list) throw gone();
+      const others = await tx.card.findMany({
+        where: { listId: list.id, id: { not: card.id } },
+        orderBy: { position: "asc" },
+      });
+      const ordered = insertAt(others, card, index(change.index));
+      for (const [position, item] of ordered.entries()) {
+        if (item.position === position && item.listId === list.id) continue;
+        await tx.card.update({
+          where: { id: item.id },
+          data: { position, listId: list.id },
+        });
+      }
+      return { type: "moveCard", id: card.id, listId: list.id, index: change.index };
+    }
+
+    case "deleteCard":
+      mustMatch(await tx.card.deleteMany({ where: cardWhere(change.id) }));
+      return { type: "deleteCard", id: change.id };
+
+    default:
+      throw invalid();
+  }
 }

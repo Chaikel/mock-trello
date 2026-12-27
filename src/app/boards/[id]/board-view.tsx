@@ -16,7 +16,8 @@ import {
 } from "@dnd-kit/core";
 import { horizontalListSortingStrategy, SortableContext } from "@dnd-kit/sortable";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { ConfirmDialog } from "@/components/dialog";
 import { Logo } from "@/components/logo";
 import { SmallButton } from "@/components/ui";
@@ -25,27 +26,35 @@ import {
   MAX_NAME,
   moveCard,
   type Board,
+  type Card,
   type List,
   type Sharing,
 } from "@/lib/board-model";
 import { BoardSettings } from "./board-settings";
+import { isDeletedByWaiting } from "./board-state";
 import { CardDetails } from "./card-details";
 import { CardDialog } from "./card-dialog";
 import { DraggedCard } from "./card-item";
 import { findCollisions, isList, keyboardCoordinates } from "./drag";
+import { glide } from "./glide";
 import { InlineForm } from "./inline-form";
 import { ListColumn } from "./list-column";
+import { LiveContext, PeopleHere } from "./live-marks";
 import { ShareButton } from "./share-dialog";
 import { PeopleContext } from "./people";
 import { newId, useBoard } from "./use-board";
 import { useReducedMotion } from "./use-browser";
+import { useLive } from "./use-live";
 
 export function BoardView({ board: fromServer, sharing }: { board: Board; sharing: Sharing }) {
-  const { board, change, error, clearError } = useBoard(fromServer);
+  const { state, board, dispatch, change, error, setError } = useBoard(fromServer);
+  const clearError = () => setError(null);
   // While a card is dragged, the lists as they'd be if it were dropped now.
   const [preview, setPreview] = useState<List[] | null>(null);
   const [dragging, setDragging] = useState<{ id: string; type: "card" | "list" } | null>(null);
   const [openCardId, setOpenCardId] = useState<string | null>(null);
+  // The open card as last seen, so it stays readable if someone deletes it.
+  const [lastOpenCard, setLastOpenCard] = useState<Card | null>(null);
   const [deletingListId, setDeletingListId] = useState<string | null>(null);
   const reducedMotion = useReducedMotion();
   const canEdit = board.role !== "viewer";
@@ -64,10 +73,46 @@ export function BoardView({ board: fromServer, sharing }: { board: Board; sharin
   const lists = preview ?? board.lists;
   const cards = lists.flatMap((list) => list.cards);
   const draggedCard = dragging?.type === "card" && cards.find((card) => card.id === dragging.id);
-  const openCard = cards.find((card) => card.id === openCardId);
+  const foundCard = cards.find((card) => card.id === openCardId);
+  if (foundCard && foundCard !== lastOpenCard) setLastOpenCard(foundCard);
+  const openCard = foundCard ?? (lastOpenCard?.id === openCardId ? lastOpenCard : null);
+  const isCardDeleted = openCard !== null && !foundCard;
   const deletingList = board.lists.find((list) => list.id === deletingListId);
   const listOf = (cardId: unknown) =>
     lists.find((list) => list.cards.some((card) => card.id === cardId));
+
+  const main = useRef<HTMLElement>(null);
+  const live = useLive({
+    board,
+    people: sharing.people,
+    openCardId: foundCard ? openCardId : null,
+    onEvent: (event, mark) =>
+      glide(main.current, () =>
+        flushSync(() => {
+          dispatch({ type: "event", event });
+          mark();
+        }),
+      ),
+    onLatest: (version) => dispatch({ type: "latest", version }),
+  });
+  const { others, traces } = live;
+  const marks = useMemo(() => ({ others, traces }), [others, traces]);
+
+  // Other people's changes wait until the drag is over, unless they delete what's being dragged.
+  const dragIsOver = dragging !== null && state.held && isDeletedByWaiting(state, dragging.id);
+  const lostDrag = dragIsOver ? dragging.type : null;
+  useEffect(() => {
+    if (!lostDrag) return;
+    // The drag library has no way to cancel, other than the key a person would press.
+    document.dispatchEvent(new KeyboardEvent("keydown", { code: "Escape", key: "Escape" }));
+    setError(`Someone deleted the ${lostDrag} you were moving.`);
+  }, [lostDrag, setError]);
+
+  function stopDragging() {
+    setDragging(null);
+    setPreview(null);
+    dispatch({ type: "hold", held: false });
+  }
 
   function dragOver({ active, over }: DragOverEvent) {
     if (!over || isList(active)) return;
@@ -82,8 +127,7 @@ export function BoardView({ board: fromServer, sharing }: { board: Board; sharin
   }
 
   function dragEnd({ active, over }: DragEndEvent) {
-    setDragging(null);
-    setPreview(null);
+    stopDragging();
     if (!over) return;
     const id = String(active.id);
 
@@ -100,11 +144,6 @@ export function BoardView({ board: fromServer, sharing }: { board: Board; sharin
     const before = board.lists.find((l) => l.id === list.id);
     if (before?.cards[index]?.id === id) return;
     change({ type: "moveCard", id, listId: list.id, index });
-  }
-
-  function dragCancel() {
-    setDragging(null);
-    setPreview(null);
   }
 
   function nameOf(item: Active | Over) {
@@ -128,153 +167,179 @@ export function BoardView({ board: fromServer, sharing }: { board: Board; sharin
 
   return (
     <PeopleContext value={sharing.people}>
-      <div className="flex h-dvh flex-col">
-        <div className={`h-2 shrink-0 ${COLOR_CLASS[board.color]}`} />
-        <header className="shrink-0 px-5 pt-5 pb-6 sm:px-10 sm:pt-6 sm:pb-8">
-          <div className="flex h-10 items-center justify-between">
-            <div className="flex items-center gap-6">
-              <Logo />
-              <Link href="/" className="rounded-[3px] text-sm font-medium text-muted hover:text-ink">
-                ← Boards
-              </Link>
-            </div>
-            <div className="flex items-center gap-1">
-              {!canEdit && <p className="mr-2 hidden text-sm text-muted sm:block">View only</p>}
-              <ShareButton board={board} sharing={sharing} />
-              {board.role === "owner" && (
-                <BoardSettings
-                  board={board}
-                  onSave={(fields) => change({ type: "updateBoard", ...fields })}
-                />
-              )}
-            </div>
+      <LiveContext value={marks}>
+        <div className="flex h-dvh flex-col">
+          {/* The color drains out of the bar while there's no connection. */}
+          <div className={`h-2 shrink-0 py-[2px] ${COLOR_CLASS[board.color]}`}>
+            <div
+              className={`h-full origin-right bg-paper transition-transform duration-700 ease-out ${live.offline ? "" : "scale-x-0"}`}
+            />
           </div>
-          <h1 className="mt-4 line-clamp-2 text-4xl font-bold tracking-[-0.045em] break-words sm:text-6xl sm:leading-[1.05]">
-            {board.title}
-          </h1>
-        </header>
-
-        <main
-          className={`min-h-0 flex-1 overflow-x-auto px-5 pb-6 sm:px-10 ${dragging ? "" : "snap-x snap-mandatory sm:snap-none"}`}
-        >
-          <DndContext
-            id={`board-${board.id}`}
-            sensors={sensors}
-            collisionDetection={findCollisions}
-            accessibility={{
-              announcements,
-              screenReaderInstructions: {
-                draggable:
-                  "Press Space to pick up, the arrow keys to move, Space again to drop, or Escape to cancel. On a card, press Enter to open it.",
-              },
-            }}
-            onDragStart={({ active }) =>
-              setDragging({ id: String(active.id), type: isList(active) ? "list" : "card" })
-            }
-            onDragOver={dragOver}
-            onDragEnd={dragEnd}
-            onDragCancel={dragCancel}
-          >
-            <SortableContext
-              items={lists.map((list) => list.id)}
-              strategy={horizontalListSortingStrategy}
-            >
-              <ul className="flex h-full w-max items-start gap-6">
-                {lists.map((list) => (
-                  <ListColumn
-                    key={list.id}
-                    list={list}
-                    canEdit={canEdit}
-                    movingList={dragging?.type === "list"}
-                    onRename={(title) => change({ type: "renameList", id: list.id, title })}
-                    onDelete={() => {
-                      if (list.cards.length) setDeletingListId(list.id);
-                      else change({ type: "deleteList", id: list.id, cardCount: 0 });
-                    }}
-                    onAddCard={(title) =>
-                      change({ type: "addCard", id: newId(), listId: list.id, title })
-                    }
-                    onOpenCard={(id) => {
-                      clearError();
-                      setOpenCardId(id);
-                    }}
+          <header className="shrink-0 px-5 pt-5 pb-3 sm:px-10 sm:pt-6 sm:pb-6">
+            <div className="flex h-10 items-center justify-between">
+              <div className="flex items-center gap-6">
+                <Logo />
+                <Link href="/" className="rounded-[3px] text-sm font-medium text-muted hover:text-ink">
+                  ← Boards
+                </Link>
+              </div>
+              <div className="flex items-center gap-1">
+                {!canEdit && <p className="mr-2 hidden text-sm text-muted sm:block">View only</p>}
+                <ShareButton board={board} sharing={sharing} />
+                {board.role === "owner" && (
+                  <BoardSettings
+                    board={board}
+                    onSave={(fields) => change({ type: "updateBoard", ...fields })}
                   />
-                ))}
-                {canEdit && (
-                  <li className="w-[82vw] max-w-72 shrink-0 snap-center border-t-2 border-hairline pt-2 sm:w-72">
-                    <InlineForm
-                      label="Add list"
-                      placeholder="List name"
-                      maxLength={MAX_NAME}
-                      onAdd={(title) => change({ type: "addList", id: newId(), title })}
-                    />
-                  </li>
                 )}
-              </ul>
-            </SortableContext>
-            <DragOverlay dropAnimation={reducedMotion ? null : undefined}>
-              {draggedCard && <DraggedCard card={draggedCard} />}
-            </DragOverlay>
-          </DndContext>
-        </main>
-
-        <div role="alert">
-          {error && (
-            <div className="fixed inset-x-4 bottom-4 z-20 mx-auto flex max-w-lg items-center justify-between gap-4 rounded-[3px] bg-ink py-2 pr-2 pl-4 text-sm text-white">
-              <p>{error}</p>
-              <SmallButton look="quiet" className="text-white hover:bg-white/15" onClick={clearError}>
-                Dismiss
-              </SmallButton>
+              </div>
             </div>
+            <h1 className="mt-4 line-clamp-2 text-4xl font-bold tracking-[-0.045em] break-words sm:text-6xl sm:leading-[1.05]">
+              {board.title}
+            </h1>
+            <div className="mt-2 flex h-7 items-center gap-3 text-sm text-muted sm:mt-3">
+              <PeopleHere />
+              <p role="status">
+                {live.offline
+                  ? "Reconnecting…"
+                  : live.missed > 0 &&
+                    `${live.missed} ${live.missed === 1 ? "change" : "changes"} while you were away`}
+              </p>
+              <p role="status" className="sr-only">
+                {live.announcement}
+              </p>
+            </div>
+          </header>
+
+          <main
+            ref={main}
+            className={`min-h-0 flex-1 overflow-x-auto px-5 pb-6 sm:px-10 ${dragging ? "" : "snap-x snap-mandatory sm:snap-none"}`}
+          >
+            <DndContext
+              id={`board-${board.id}`}
+              sensors={sensors}
+              collisionDetection={findCollisions}
+              accessibility={{
+                announcements,
+                screenReaderInstructions: {
+                  draggable:
+                    "Press Space to pick up, the arrow keys to move, Space again to drop, or Escape to cancel. On a card, press Enter to open it.",
+                },
+              }}
+              onDragStart={({ active }) => {
+                setDragging({ id: String(active.id), type: isList(active) ? "list" : "card" });
+                dispatch({ type: "hold", held: true });
+              }}
+              onDragOver={dragOver}
+              onDragEnd={dragEnd}
+              onDragCancel={stopDragging}
+            >
+              <SortableContext
+                items={lists.map((list) => list.id)}
+                strategy={horizontalListSortingStrategy}
+              >
+                <ul className="flex h-full w-max items-start gap-6">
+                  {lists.map((list) => (
+                    <ListColumn
+                      key={list.id}
+                      list={list}
+                      canEdit={canEdit}
+                      movingList={dragging?.type === "list"}
+                      onRename={(title) => change({ type: "renameList", id: list.id, title })}
+                      onDelete={() => {
+                        if (list.cards.length) setDeletingListId(list.id);
+                        else change({ type: "deleteList", id: list.id, cardCount: 0 });
+                      }}
+                      onAddCard={(title) =>
+                        change({ type: "addCard", id: newId(), listId: list.id, title })
+                      }
+                      onOpenCard={(id) => {
+                        clearError();
+                        setOpenCardId(id);
+                      }}
+                    />
+                  ))}
+                  {canEdit && (
+                    <li className="w-[82vw] max-w-72 shrink-0 snap-center border-t-2 border-hairline pt-2 sm:w-72">
+                      <InlineForm
+                        label="Add list"
+                        placeholder="List name"
+                        maxLength={MAX_NAME}
+                        onAdd={(title) => change({ type: "addList", id: newId(), title })}
+                      />
+                    </li>
+                  )}
+                </ul>
+              </SortableContext>
+              <DragOverlay dropAnimation={reducedMotion ? null : undefined}>
+                {draggedCard && <DraggedCard card={draggedCard} />}
+              </DragOverlay>
+            </DndContext>
+          </main>
+
+          <div role="alert">
+            {error && (
+              <div className="fixed inset-x-4 bottom-4 z-20 mx-auto flex max-w-lg items-center justify-between gap-4 rounded-[3px] bg-ink py-2 pr-2 pl-4 text-sm text-white">
+                <p>{error}</p>
+                <SmallButton look="quiet" className="text-white hover:bg-white/15" onClick={clearError}>
+                  Dismiss
+                </SmallButton>
+              </div>
+            )}
+          </div>
+
+          {openCard && !canEdit && (
+            <CardDetails
+              key={openCard.id}
+              boardId={board.id}
+              card={openCard}
+              isDeleted={isCardDeleted}
+              commentChanges={live.commentChanges[openCard.id] ?? 0}
+              onClose={() => setOpenCardId(null)}
+            />
+          )}
+          {openCard && canEdit && (
+            <CardDialog
+              key={openCard.id}
+              boardId={board.id}
+              role={board.role}
+              card={openCard}
+              isDeleted={isCardDeleted}
+              editor={live.editors[openCard.id] ?? "Someone"}
+              commentChanges={live.commentChanges[openCard.id] ?? 0}
+              saveError={error}
+              onSave={(fields) => change({ type: "updateCard", id: openCard.id, ...fields })}
+              onAssign={(personId, assign) =>
+                change({ type: assign ? "assignCard" : "unassignCard", id: openCard.id, personId })
+              }
+              onDelete={() => {
+                setOpenCardId(null);
+                change({ type: "deleteCard", id: openCard.id });
+              }}
+              onClose={() => setOpenCardId(null)}
+            />
+          )}
+          {deletingList && canEdit && (
+            <ConfirmDialog
+              title="Delete this list?"
+              confirmLabel="Delete list"
+              onConfirm={() => {
+                setDeletingListId(null);
+                change({
+                  type: "deleteList",
+                  id: deletingList.id,
+                  cardCount: deletingList.cards.length,
+                });
+              }}
+              onClose={() => setDeletingListId(null)}
+            >
+              “{deletingList.title}” and its{" "}
+              {deletingList.cards.length === 1 ? "card" : `${deletingList.cards.length} cards`} will be
+              deleted. This can&apos;t be undone.
+            </ConfirmDialog>
           )}
         </div>
-
-        {openCard && !canEdit && (
-          <CardDetails
-            key={openCard.id}
-            boardId={board.id}
-            card={openCard}
-            onClose={() => setOpenCardId(null)}
-          />
-        )}
-        {openCard && canEdit && (
-          <CardDialog
-            key={openCard.id}
-            boardId={board.id}
-            role={board.role}
-            card={openCard}
-            saveError={error}
-            onSave={(fields) => change({ type: "updateCard", ...fields })}
-            onAssign={(personId, assign) =>
-              change({ type: assign ? "assignCard" : "unassignCard", id: openCard.id, personId })
-            }
-            onDelete={() => {
-              setOpenCardId(null);
-              change({ type: "deleteCard", id: openCard.id });
-            }}
-            onClose={() => setOpenCardId(null)}
-          />
-        )}
-        {deletingList && canEdit && (
-          <ConfirmDialog
-            title="Delete this list?"
-            confirmLabel="Delete list"
-            onConfirm={() => {
-              setDeletingListId(null);
-              change({
-                type: "deleteList",
-                id: deletingList.id,
-                cardCount: deletingList.cards.length,
-              });
-            }}
-            onClose={() => setDeletingListId(null)}
-          >
-            “{deletingList.title}” and its{" "}
-            {deletingList.cards.length === 1 ? "card" : `${deletingList.cards.length} cards`} will be
-            deleted. This can&apos;t be undone.
-          </ConfirmDialog>
-        )}
-      </div>
+      </LiveContext>
     </PeopleContext>
   );
 }

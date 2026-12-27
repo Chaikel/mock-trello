@@ -10,8 +10,13 @@ import {
 import { BoardError, id, invalid, requireRole, requireUserId, sharedRole, visibleTo } from "@/lib/boards";
 import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
+import { nextVersion, publish } from "@/lib/live";
 
 // Who can open a board. Someone invited has no access until they accept.
+
+/** Tells everyone on the board to load its people again, and disconnects anyone removed. */
+const peopleChanged = (boardId: string, by: string, version: number) =>
+  publish(boardId, { type: "people", by, version });
 
 const INVITES_PER_HOUR = 20;
 const HOUR = 60 * 60 * 1000;
@@ -154,14 +159,16 @@ export async function cancelInvite(boardId: string, inviteId: string) {
 
 export async function acceptInvite(inviteId: string) {
   const userId = await requireUserId();
-  await db.$transaction(async (tx) => {
+  const joined = await db.$transaction(async (tx) => {
     const invite = await tx.boardInvite.findFirst({ where: { id: id(inviteId), userId } });
     if (!invite) throw inviteGone();
     await tx.boardInvite.delete({ where: { id: invite.id } });
     await tx.boardMember.create({
       data: { boardId: invite.boardId, userId, role: sharedRole(invite.role) },
     });
+    return { boardId: invite.boardId, version: await nextVersion(tx, invite.boardId) };
   });
+  peopleChanged(joined.boardId, userId, joined.version);
 }
 
 export async function declineInvite(inviteId: string) {
@@ -172,36 +179,45 @@ export async function declineInvite(inviteId: string) {
 
 export async function changeRole(boardId: string, memberId: string, newRole: SharedRole) {
   const userId = await requireUserId();
-  await db.$transaction(async (tx) => {
+  const version = await db.$transaction(async (tx) => {
     const board = await requireRole(tx, boardId, userId, "owner");
     const { count } = await tx.boardMember.updateMany({
       where: { id: id(memberId), boardId: board },
       data: { role: role(newRole) },
     });
     if (!count) throw memberGone();
+    return nextVersion(tx, board);
   });
+  peopleChanged(boardId, userId, version);
 }
 
 export async function removeMember(boardId: string, memberId: string) {
   const userId = await requireUserId();
-  await db.$transaction(async (tx) => {
+  const version = await db.$transaction(async (tx) => {
     const board = await requireRole(tx, boardId, userId, "owner");
     const member = await tx.boardMember.findFirst({
       where: { id: id(memberId), boardId: board },
     });
     if (!member) throw memberGone();
     await endMembership(tx, board, member.userId);
+    return nextVersion(tx, board);
   });
+  peopleChanged(boardId, userId, version);
 }
 
 /** Their comments stay, but their cards are free for someone else. */
 async function endMembership(tx: Prisma.TransactionClient, boardId: string, userId: string) {
   const { count } = await tx.boardMember.deleteMany({ where: { boardId, userId } });
-  if (count) await tx.cardAssignee.deleteMany({ where: { userId, card: { list: { boardId } } } });
+  if (!count) return false;
+  await tx.cardAssignee.deleteMany({ where: { userId, card: { list: { boardId } } } });
+  return true;
 }
 
 /** Does nothing if they've already been removed. The owner isn't a member, so can't leave. */
 export async function leaveBoard(boardId: string) {
   const userId = await requireUserId();
-  await db.$transaction((tx) => endMembership(tx, id(boardId), userId));
+  const version = await db.$transaction(async (tx) =>
+    (await endMembership(tx, id(boardId), userId)) ? nextVersion(tx, boardId) : null,
+  );
+  if (version !== null) peopleChanged(boardId, userId, version);
 }

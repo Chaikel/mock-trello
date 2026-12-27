@@ -6,6 +6,7 @@ import { useState, type SyntheticEvent } from "react";
 import { MAX_CARD_TITLE, MAX_NAME, type List } from "@/lib/board-model";
 import { CardItem } from "./card-item";
 import { InlineForm } from "./inline-form";
+import { useTrace } from "./live-marks";
 
 type Props = {
   list: List;
@@ -37,6 +38,7 @@ export function ListColumn({
   const [renaming, setRenaming] = useState(false);
   // After Enter or Escape, focus goes back to the name. Clicking away leaves it alone.
   const [refocus, setRefocus] = useState(false);
+  const trace = useTrace(list.id);
   const {
     attributes,
     listeners,
@@ -64,9 +66,19 @@ export function ListColumn({
   return (
     <li
       ref={setNodeRef}
+      data-glide={list.id}
       style={{ transform: CSS.Translate.toString(transform), transition }}
-      className={`flex max-h-full w-[82vw] max-w-72 shrink-0 snap-center flex-col border-t-2 border-ink sm:w-72 sm:snap-align-none ${isDragging ? "z-10 bg-paper opacity-70" : ""}`}
+      className={`relative flex max-h-full w-[82vw] max-w-72 shrink-0 snap-center flex-col border-t-2 border-ink sm:w-72 sm:snap-align-none ${isDragging ? "z-10 bg-paper opacity-70" : ""}`}
     >
+      {trace && (
+        <span
+          key={trace.key}
+          data-look={trace.look}
+          title={trace.person.name}
+          style={{ background: trace.color }}
+          className="trace absolute inset-x-0 -top-[3px] h-1"
+        />
+      )}
       <div
         {...listeners}
         className={`flex items-center gap-1 py-2 ${canEdit ? "cursor-grab select-none" : ""}`}

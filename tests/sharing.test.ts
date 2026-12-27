@@ -5,7 +5,8 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, beforeEach, mock, test } from "node:test";
-import type { Change, SharedRole } from "@/lib/board-model";
+import type { BoardEvent, Change, SharedRole } from "@/lib/board-model";
+import { setPublisher } from "@/lib/live";
 
 // Set before anything opens the database, so the real one is never touched.
 const folder = mkdtempSync(join(tmpdir(), "lineup-test-"));
@@ -233,4 +234,41 @@ test("guessing emails is limited", async () => {
     sharing.sendInvite(own, { email: `guess${n}@example.com`, role: "viewer" });
   for (let n = 0; n < 20; n++) await refused(guess(n), /No account/);
   await refused(guess(20), /Wait an hour/);
+});
+
+test("everything saved is sent with the next version, and nothing refused is", async () => {
+  const sent: BoardEvent[] = [];
+  setPublisher((id, event) => void (id === boardId && sent.push(event)));
+  try {
+    const start = (await boards.getBoard(boardId))!;
+    await invite("dana", "editor");
+    assert.equal(sent.length, 0, "an invitation is only the owner's business");
+    as("dana");
+    const [invitation] = await sharing.getInvitations();
+    await sharing.acceptInvite(invitation.id);
+    const listId = start.lists[0].id;
+    const cardId = "e".repeat(24);
+    const extra = { type: "addCard", id: cardId, listId, title: "  Trim me  ", secret: "x" } as Change;
+    const version = await boards.saveChange(boardId, extra);
+    await refused(boards.saveChange(boardId, { type: "updateBoard", title: "No", color: "ink" }));
+    await refused(boards.saveChange(boardId, { type: "updateCard", id: cardId }));
+    await boards.saveChange(boardId, { type: "updateCard", id: cardId, dueDate: "2027-02-01" });
+    as("owner");
+    const [member] = (await sharing.getSharing(boardId))!.members;
+    await sharing.changeRole(boardId, member.id, "viewer");
+    await sharing.removeMember(boardId, member.id);
+
+    assert.deepEqual(sent.map((event) => event.type), ["people", "change", "change", "people", "people"]);
+    assert.deepEqual(sent.map((event) => event.version - start.version), [1, 2, 3, 4, 5]);
+    assert.equal(version, start.version + 2);
+    assert.ok(sent[1].type === "change");
+    assert.deepEqual(sent[1].change, { type: "addCard", id: cardId, listId, title: "Trim me" });
+    assert.ok(!JSON.stringify(sent).includes("@"), "no emails are sent");
+    const end = (await boards.getBoard(boardId))!;
+    assert.equal(end.version, start.version + 5);
+    assert.deepEqual(end.lists[0].cards[0].title, "Trim me");
+    assert.equal(end.lists[0].cards[0].dueDate, "2027-02-01");
+  } finally {
+    setPublisher(undefined);
+  }
 });

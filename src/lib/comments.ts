@@ -3,6 +3,7 @@ import type { Prisma } from "@/generated/prisma/client";
 import { MAX_COMMENT, type Comment, type Role } from "@/lib/board-model";
 import { BoardError, gone, id, invalid, requireRole, requireUserId } from "@/lib/boards";
 import { db } from "@/lib/db";
+import { nextVersion, publish } from "@/lib/live";
 
 // Everyone on a board can read its comments. The owner and editors can write them.
 
@@ -31,6 +32,29 @@ async function requireCard(
   return { id: card.id, isOwner: card.list.board.userId === userId };
 }
 
+/** Changes a card's comments, then tells everyone on the board how many there are now. */
+async function changeComments(
+  boardId: string,
+  cardId: string,
+  work: (
+    tx: Prisma.TransactionClient,
+    card: { id: string; isOwner: boolean },
+    userId: string,
+  ) => Promise<void>,
+) {
+  const userId = await requireUserId();
+  const saved = await db.$transaction(async (tx) => {
+    const card = await requireCard(tx, boardId, cardId, userId, "editor");
+    await work(tx, card, userId);
+    return {
+      cardId: card.id,
+      commentCount: await tx.comment.count({ where: { cardId: card.id } }),
+      version: await nextVersion(tx, boardId),
+    };
+  });
+  publish(boardId, { type: "comments", by: userId, ...saved });
+}
+
 export async function getComments(boardId: string, cardId: string): Promise<Comment[]> {
   const userId = await requireUserId();
   const card = await requireCard(db, boardId, cardId, userId, "viewer");
@@ -50,9 +74,7 @@ export async function getComments(boardId: string, cardId: string): Promise<Comm
 }
 
 export async function addComment(boardId: string, cardId: string, text: string) {
-  const userId = await requireUserId();
-  await db.$transaction(async (tx) => {
-    const card = await requireCard(tx, boardId, cardId, userId, "editor");
+  await changeComments(boardId, cardId, async (tx, card, userId) => {
     await tx.comment.create({
       data: { cardId: card.id, authorId: userId, text: commentText(text) },
     });
@@ -66,9 +88,7 @@ export async function editComment(
   commentId: string,
   text: string,
 ) {
-  const userId = await requireUserId();
-  await db.$transaction(async (tx) => {
-    const card = await requireCard(tx, boardId, cardId, userId, "editor");
+  await changeComments(boardId, cardId, async (tx, card, userId) => {
     const { count } = await tx.comment.updateMany({
       where: { id: id(commentId), cardId: card.id, authorId: userId },
       data: { text: commentText(text), editedAt: new Date() },
@@ -79,9 +99,7 @@ export async function editComment(
 
 /** The author can delete a comment, and so can the board's owner. */
 export async function deleteComment(boardId: string, cardId: string, commentId: string) {
-  const userId = await requireUserId();
-  await db.$transaction(async (tx) => {
-    const card = await requireCard(tx, boardId, cardId, userId, "editor");
+  await changeComments(boardId, cardId, async (tx, card, userId) => {
     const { count } = await tx.comment.deleteMany({
       where: {
         id: id(commentId),

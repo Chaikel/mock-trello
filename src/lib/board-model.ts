@@ -31,6 +31,8 @@ export type Board = {
   id: string;
   title: string;
   color: BoardColor;
+  /** Goes up by one with every change anyone saves. */
+  version: number;
   /** What the person looking at it may do. */
   role: Role;
   lists: List[];
@@ -81,12 +83,21 @@ export type Change =
   // cardCount is how many cards the user could see, so unseen ones aren't deleted.
   | { type: "deleteList"; id: string; cardCount: number }
   | { type: "addCard"; id: string; listId: string; title: string }
-  | ({ type: "updateCard" } & CardFields)
+  // Only the fields that were edited, so two people can change different ones.
+  | ({ type: "updateCard"; id: string } & Partial<Omit<CardFields, "id">>)
   // One person at a time, so two people assigning at once don't undo each other.
   | { type: "assignCard"; id: string; personId: string }
   | { type: "unassignCard"; id: string; personId: string }
   | { type: "moveCard"; id: string; listId: string; index: number }
   | { type: "deleteCard"; id: string };
+
+/** Something that was saved, as sent to everyone looking at the board. `by` is a person's id. */
+export type BoardEvent = { version: number; by: string } & (
+  | { type: "change"; change: Change }
+  | { type: "comments"; cardId: string; commentCount: number }
+  // Says only that people or roles changed. Each browser loads what it's allowed to see.
+  | { type: "people" }
+);
 
 /** Puts `item` at `index`, counting positions as if it weren't in the array yet. */
 export function insertAt<T>(items: T[], item: T, index: number) {
@@ -157,15 +168,23 @@ export function applyChange(board: Board, change: Change): Board {
     }
     case "updateCard": {
       const { id, title, description, dueDate } = change;
-      return editCard(board, id, (card) => ({ ...card, title, description, dueDate }));
+      return editCard(board, id, (card) => ({
+        ...card,
+        title: title ?? card.title,
+        description: description ?? card.description,
+        // Null means the date was cleared.
+        dueDate: dueDate === undefined ? card.dueDate : dueDate,
+      }));
     }
     case "assignCard":
     case "unassignCard":
       return editCard(board, change.id, (card) => {
+        const assign = change.type === "assignCard";
+        if (assign && card.assignees.includes(change.personId)) return card;
         const others = card.assignees.filter((personId) => personId !== change.personId);
         return {
           ...card,
-          assignees: change.type === "assignCard" ? [...others, change.personId] : others,
+          assignees: assign ? [...others, change.personId] : others,
         };
       });
     case "moveCard":
@@ -175,5 +194,19 @@ export function applyChange(board: Board, change: Change): Board {
         ...board,
         lists: lists.map((l) => ({ ...l, cards: l.cards.filter((c) => c.id !== change.id) })),
       };
+  }
+}
+
+/** Applies an event that directly follows `board`. Returns null if it has to be loaded instead. */
+export function applyEvent(board: Board, event: BoardEvent): Board | null {
+  switch (event.type) {
+    case "change":
+      return { ...applyChange(board, event.change), version: event.version };
+    case "comments": {
+      const { cardId, commentCount, version } = event;
+      return { ...editCard(board, cardId, (card) => ({ ...card, commentCount })), version };
+    }
+    case "people":
+      return null;
   }
 }
