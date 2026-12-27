@@ -1,0 +1,138 @@
+"use client";
+
+import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
+import { useState, type SyntheticEvent } from "react";
+import { MAX_CARD_TITLE, MAX_NAME, type List } from "@/lib/board-model";
+import { CardItem } from "./card-item";
+import { InlineForm } from "./inline-form";
+
+type Props = {
+  list: List;
+  /** True while a list, rather than a card, is being dragged. */
+  movingList: boolean;
+  onRename: (title: string) => void;
+  onDelete: () => void;
+  onAddCard: (title: string) => void;
+  onOpenCard: (id: string) => void;
+};
+
+const iconButton =
+  "grid size-9 shrink-0 place-items-center rounded-[3px] text-muted transition-colors hover:bg-ink/6 hover:text-ink";
+
+// Keeps typing and selecting text in the name box from dragging the list.
+const stop = (event: SyntheticEvent) => event.stopPropagation();
+
+export function ListColumn({ list, movingList, onRename, onDelete, onAddCard, onOpenCard }: Props) {
+  const [renaming, setRenaming] = useState(false);
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    setActivatorNodeRef,
+    transform,
+    transition,
+    isDragging,
+  } = useSortable({ id: list.id, data: { type: "list", listId: list.id } });
+
+  function rename(title: string) {
+    setRenaming(false);
+    if (title.trim() && title.trim() !== list.title) onRename(title.trim());
+  }
+
+  return (
+    <li
+      ref={setNodeRef}
+      style={{ transform: CSS.Translate.toString(transform), transition }}
+      className={`flex max-h-full w-[82vw] max-w-72 shrink-0 snap-center flex-col border-t-2 border-ink sm:w-72 sm:snap-align-none ${isDragging ? "z-10 bg-paper opacity-70" : ""}`}
+    >
+      <div {...listeners} className="flex cursor-grab items-center gap-1 py-2 select-none">
+        {renaming ? (
+          <input
+            autoFocus
+            aria-label="List name"
+            defaultValue={list.title}
+            maxLength={MAX_NAME}
+            onFocus={(event) => event.currentTarget.select()}
+            onBlur={(event) => rename(event.currentTarget.value)}
+            onKeyDown={(event) => {
+              event.stopPropagation();
+              if (event.nativeEvent.isComposing) return;
+              if (event.key === "Enter") rename(event.currentTarget.value);
+              if (event.key === "Escape") setRenaming(false);
+            }}
+            onMouseDown={stop}
+            onTouchStart={stop}
+            className="h-9 min-w-0 flex-1 rounded-[3px] border border-line bg-white px-2 text-base font-semibold"
+          />
+        ) : (
+          <h2 className="min-w-0 flex-1">
+            <button
+              type="button"
+              title="Rename list"
+              onClick={() => setRenaming(true)}
+              className="flex min-h-9 w-full cursor-[inherit] items-center gap-2 rounded-[3px] text-left font-semibold tracking-[-0.01em]"
+            >
+              <span className="min-w-0 break-words">{list.title}</span>
+              <span className="text-sm font-normal text-muted tabular-nums">
+                {list.cards.length}
+              </span>
+            </button>
+          </h2>
+        )}
+        <button
+          type="button"
+          ref={setActivatorNodeRef}
+          {...attributes}
+          aria-label={`Move list ${list.title}`}
+          title="Move list"
+          className={`${iconButton} cursor-grab`}
+        >
+          <svg viewBox="0 0 10 16" className="h-4" fill="currentColor" aria-hidden="true">
+            {[2, 8, 14].map((y) => (
+              <g key={y}>
+                <circle cx="2" cy={y} r="1.4" />
+                <circle cx="8" cy={y} r="1.4" />
+              </g>
+            ))}
+          </svg>
+        </button>
+        <button
+          type="button"
+          onClick={onDelete}
+          aria-label={`Delete list ${list.title}`}
+          title="Delete list"
+          className={iconButton}
+        >
+          <svg viewBox="0 0 12 12" className="h-3" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+            <path d="M1 1l10 10M11 1L1 11" />
+          </svg>
+        </button>
+      </div>
+
+      <SortableContext items={list.cards.map((card) => card.id)} strategy={verticalListSortingStrategy}>
+        {/* The padding leaves room for focus outlines, which scrolling would cut off. */}
+        <ul className="-mx-1 min-h-3 space-y-2 overflow-y-auto p-1">
+          {list.cards.map((card) => (
+            <CardItem
+              key={card.id}
+              card={card}
+              listId={list.id}
+              disabled={movingList}
+              onOpen={() => onOpenCard(card.id)}
+            />
+          ))}
+        </ul>
+      </SortableContext>
+
+      <div className="shrink-0 pt-1 pb-1">
+        <InlineForm
+          label="Add card"
+          placeholder="What needs doing?"
+          maxLength={MAX_CARD_TITLE}
+          onAdd={onAddCard}
+        />
+      </div>
+    </li>
+  );
+}

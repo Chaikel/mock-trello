@@ -60,3 +60,22 @@ export function FormError({ message }: { message: ReactNode }) {
     </div>
   );
 }
+
+const smallButtonStyles = {
+  primary: "bg-accent text-white hover:bg-accent-dark",
+  danger: "bg-danger text-white hover:bg-ink",
+  quiet: "text-ink hover:bg-ink/8",
+  quietDanger: "text-danger hover:bg-danger/8",
+};
+
+type SmallButtonProps = ComponentProps<"button"> & { look?: keyof typeof smallButtonStyles };
+
+export function SmallButton({ look = "primary", className = "", ...props }: SmallButtonProps) {
+  return (
+    <button
+      type="button"
+      className={`h-10 shrink-0 rounded-[3px] px-4 text-sm font-semibold transition-colors disabled:cursor-wait disabled:opacity-60 ${smallButtonStyles[look]} ${className}`}
+      {...props}
+    />
+  );
+}

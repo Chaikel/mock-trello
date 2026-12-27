@@ -2,7 +2,14 @@
 
 A Trello-style task board. The name is set in `src/lib/brand.ts`.
 
-So far: sign up and log in with email and password, and reset a forgotten password.
+So far:
+
+- Sign up and log in with email and password, and reset a forgotten password.
+- Make boards with lists and cards, and drag them into order. Boards are private to
+  the account that made them.
+
+All reading and saving of boards goes through `src/lib/boards.ts`, which checks who
+is logged in and that the board is theirs. Keep it that way when adding features.
 
 ## Set up
 
