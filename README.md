@@ -5,11 +5,22 @@ A Trello-style task board. The name is set in `src/lib/brand.ts`.
 So far:
 
 - Sign up and log in with email and password, and reset a forgotten password.
-- Make boards with lists and cards, and drag them into order. Boards are private to
-  the account that made them.
+- Make boards with lists and cards, and drag them into order. Boards are private
+  until their owner shares them.
+- Share a board by inviting someone by the email on their account. The invitation
+  appears on their Boards page, where they accept or decline. No email is sent.
 
-All reading and saving of boards goes through `src/lib/boards.ts`, which checks who
-is logged in and that the board is theirs. Keep it that way when adding features.
+| Role   | Can do                                                                   |
+| ------ | ------------------------------------------------------------------------ |
+| Owner  | Everything, including people, the board's name and color, and deleting it |
+| Editor | Add, edit, move and delete lists and cards                               |
+| Viewer | Open the board and read its cards                                        |
+
+The owner is whoever made the board. Editors and viewers can leave it.
+
+All reading and saving of boards goes through `src/lib/boards.ts`, and sharing through
+`src/lib/sharing.ts`. They check who is logged in and what their role allows. Keep it
+that way when adding features.
 
 ## Set up
 
@@ -23,12 +34,13 @@ You can also create an account from the terminal:
 
 ## Tests
 
-`npm test` checks adding, editing, deleting and ordering cards. It uses a temporary
-database, so your own boards aren't touched.
+`npm test` checks adding, editing, deleting and ordering cards, plus invitations and
+what each role can do. It uses a temporary database, so your own boards aren't touched.
 
 ## Before going live
 
-Anyone who can open the site can sign up, and emails are not verified yet. Add
+Anyone who can open the site can sign up, and emails are not verified yet, so
+someone could sign up with another person's address and receive their invitations. Add
 email verification once an email service is connected.
 
 ## Password reset

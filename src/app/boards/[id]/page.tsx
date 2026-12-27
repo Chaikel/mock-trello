@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
+import { RefreshOnFocus } from "@/components/refresh-on-focus";
 import { getBoard, getUser } from "@/lib/boards";
+import { getSharing } from "@/lib/sharing";
 import { BoardView } from "./board-view";
 
 // Check who is asking before sending anything.
@@ -18,5 +20,11 @@ export async function generateMetadata({ params }: PageProps<"/boards/[id]">): P
 
 export default async function BoardPage({ params }: PageProps<"/boards/[id]">) {
   const board = await loadBoard(params);
-  return <BoardView key={board.id} board={board} />;
+  const sharing = (await getSharing(board.id)) ?? notFound();
+  return (
+    <>
+      <RefreshOnFocus />
+      <BoardView key={board.id} board={board} sharing={sharing} />
+    </>
+  );
 }

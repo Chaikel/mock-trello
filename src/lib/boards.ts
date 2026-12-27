@@ -11,27 +11,63 @@ import {
   type Board,
   type BoardColor,
   type Change,
+  type Role,
+  type SharedRole,
 } from "@/lib/board-model";
+import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
 
-// Every read and write of a board goes through this file, and each one checks
-// who is logged in and that the board is theirs.
+// Every read and write of a board goes through this file or sharing.ts, and each
+// one checks who is logged in and what their role on the board lets them do.
 
 /** An error whose message is safe to show to the user. */
 export class BoardError extends Error {}
 
 const gone = () => new BoardError("That no longer exists, so the change wasn't saved.");
-const invalid = () => new BoardError("That change isn't valid, so it wasn't saved.");
+export const invalid = () => new BoardError("That change isn't valid, so it wasn't saved.");
 
 export const getUser = cache(async () => {
   const session = await auth.api.getSession({ headers: await headers() });
   return session && { id: session.user.id, email: session.user.email };
 });
 
-async function requireUserId() {
+export async function requireUserId() {
   const user = await getUser();
   if (!user) throw new BoardError("You've been logged out. Log in again to save changes.");
   return user.id;
+}
+
+/** Matches boards someone owns or has joined. An invitation alone isn't enough. */
+const visibleTo = (userId: string) => ({
+  OR: [{ userId }, { members: { some: { userId } } }],
+});
+
+/** Reads a stored role. Anything unexpected gets the least access. */
+export const sharedRole = (role: string): SharedRole => (role === "editor" ? "editor" : "viewer");
+
+const RANK: Record<Role, number> = { viewer: 0, editor: 1, owner: 2 };
+
+/** Throws unless the user has at least this role. Returns the board's id. */
+export async function requireRole(
+  tx: Prisma.TransactionClient,
+  boardId: unknown,
+  userId: string,
+  needed: Role,
+) {
+  const board = await tx.board.findFirst({
+    where: { id: id(boardId), ...visibleTo(userId) },
+    select: { id: true, userId: true, members: { where: { userId }, select: { role: true } } },
+  });
+  if (!board) throw gone();
+  const role = board.userId === userId ? "owner" : sharedRole(board.members[0].role);
+  if (RANK[role] < RANK[needed]) {
+    throw new BoardError(
+      needed === "owner"
+        ? "Only the board's owner can do that."
+        : "You can view this board but not change it, so that wasn't saved.",
+    );
+  }
+  return board.id;
 }
 
 // Server actions can be called with anything, so TypeScript's types don't hold here.
@@ -41,7 +77,7 @@ function text(value: unknown, max: number) {
   return trimmed;
 }
 
-function id(value: unknown) {
+export function id(value: unknown) {
   if (typeof value !== "string" || !/^[a-z0-9]{20,40}$/.test(value)) throw invalid();
   return value;
 }
@@ -73,31 +109,42 @@ function dueDate(value: unknown) {
 export async function getBoards() {
   const userId = await requireUserId();
   const boards = await db.board.findMany({
-    where: { userId },
+    where: visibleTo(userId),
     orderBy: { createdAt: "asc" },
     select: {
       id: true,
       title: true,
       color: true,
+      userId: true,
+      user: { select: { email: true } },
+      members: { where: { userId }, select: { role: true } },
       lists: { orderBy: { position: "asc" }, select: { _count: { select: { cards: true } } } },
     },
   });
   return boards.map(({ lists, ...board }) => ({
-    ...board,
+    id: board.id,
+    title: board.title,
     color: board.color as BoardColor,
+    /** Set on boards that belong to someone else. */
+    shared:
+      board.userId === userId
+        ? null
+        : { owner: board.user.email, role: sharedRole(board.members[0].role) },
     cardCounts: lists.map((list) => list._count.cards),
   }));
 }
 
-/** Returns null for a board that doesn't exist or belongs to someone else. */
+/** Returns null for a board that doesn't exist or isn't shared with this user. */
 export const getBoard = cache(async (boardId: string): Promise<Board | null> => {
   const userId = await requireUserId();
   const board = await db.board.findFirst({
-    where: { id: boardId, userId },
+    where: { id: boardId, ...visibleTo(userId) },
     select: {
       id: true,
       title: true,
       color: true,
+      userId: true,
+      members: { where: { userId }, select: { role: true } },
       lists: {
         orderBy: { position: "asc" },
         select: {
@@ -111,7 +158,15 @@ export const getBoard = cache(async (boardId: string): Promise<Board | null> => 
       },
     },
   });
-  return board && { ...board, color: board.color as BoardColor };
+  return (
+    board && {
+      id: board.id,
+      title: board.title,
+      color: board.color as BoardColor,
+      role: board.userId === userId ? "owner" : sharedRole(board.members[0].role),
+      lists: board.lists,
+    }
+  );
 });
 
 export async function createBoard(input: { title: string; color: BoardColor }) {
@@ -131,19 +186,18 @@ export async function createBoard(input: { title: string; color: BoardColor }) {
 
 export async function deleteBoard(boardId: string) {
   const userId = await requireUserId();
-  const { count } = await db.board.deleteMany({ where: { id: id(boardId), userId } });
-  if (!count) throw gone();
+  await db.$transaction(async (tx) => {
+    await tx.board.delete({ where: { id: await requireRole(tx, boardId, userId, "owner") } });
+  });
 }
 
 export async function saveChange(boardId: string, change: Change) {
   const userId = await requireUserId();
 
   await db.$transaction(async (tx) => {
-    const board = await tx.board.findFirst({
-      where: { id: id(boardId), userId },
-      select: { id: true },
-    });
-    if (!board) throw gone();
+    // The board's name and color are the owner's. Editors change what's on it.
+    const needed = change.type === "updateBoard" ? "owner" : "editor";
+    const board = { id: await requireRole(tx, boardId, userId, needed) };
 
     // From here on, every query is limited to this board.
     const listWhere = (listId: unknown) => ({ id: id(listId), boardId: board.id });

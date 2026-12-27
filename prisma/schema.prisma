@@ -10,16 +10,19 @@ datasource db {
 }
 
 model User {
-  id            String    @id
+  id            String        @id
   name          String
-  email         String    @unique
-  emailVerified Boolean   @default(false)
+  email         String        @unique
+  emailVerified Boolean       @default(false)
   image         String?
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @default(now()) @updatedAt
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @default(now()) @updatedAt
   sessions      Session[]
   accounts      Account[]
   boards        Board[]
+  memberships   BoardMember[]
+  invites       BoardInvite[] @relation("invited")
+  sentInvites   BoardInvite[] @relation("inviter")
 
   @@map("user")
 }
@@ -73,19 +76,56 @@ model Verification {
   @@map("verification")
 }
 
-// A board belongs to one user, and only that user can see it.
+// A board has one owner, `user`. Everyone else who can open it is in `members`.
 model Board {
-  id        String   @id @default(cuid())
+  id        String        @id @default(cuid())
   title     String
   color     String
   userId    String
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
   lists     List[]
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  members   BoardMember[]
+  invites   BoardInvite[]
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
 
   @@index([userId])
   @@map("board")
+}
+
+// Someone who accepted an invitation. The owner isn't listed here.
+model BoardMember {
+  id        String   @id @default(cuid())
+  // "editor" or "viewer"
+  role      String
+  boardId   String
+  board     Board    @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([boardId, userId])
+  @@index([userId])
+  @@map("board_member")
+}
+
+// An invitation waiting for an answer. It gives no access, and is deleted once answered.
+model BoardInvite {
+  id          String   @id @default(cuid())
+  // "editor" or "viewer"
+  role        String
+  boardId     String
+  board       Board    @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  userId      String
+  user        User     @relation("invited", fields: [userId], references: [id], onDelete: Cascade)
+  invitedById String
+  invitedBy   User     @relation("inviter", fields: [invitedById], references: [id], onDelete: Cascade)
+  createdAt   DateTime @default(now())
+
+  @@unique([boardId, userId])
+  @@index([userId])
+  @@index([invitedById])
+  @@map("board_invite")
 }
 
 model List {

@@ -3,8 +3,11 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { LogOutButton } from "@/components/log-out-button";
 import { Logo } from "@/components/logo";
-import { COLOR_CLASS } from "@/lib/board-model";
+import { RefreshOnFocus } from "@/components/refresh-on-focus";
+import { COLOR_CLASS, ROLE_NAME } from "@/lib/board-model";
 import { getBoards, getUser } from "@/lib/boards";
+import { getInvitations } from "@/lib/sharing";
+import { Invitations } from "./boards/invitations";
 import { NewBoard } from "./boards/new-board";
 
 export const metadata: Metadata = { title: "Boards" };
@@ -15,10 +18,11 @@ export const instant = false;
 export default async function HomePage() {
   const user = await getUser();
   if (!user) redirect("/login");
-  const boards = await getBoards();
+  const [boards, invitations] = await Promise.all([getBoards(), getInvitations()]);
 
   return (
     <div className="mx-auto max-w-7xl px-5 pb-20 sm:px-10">
+      <RefreshOnFocus />
       <header className="flex h-20 items-center justify-between gap-4">
         <Logo />
         <div className="flex min-w-0 items-center gap-2">
@@ -33,10 +37,14 @@ export default async function HomePage() {
           <NewBoard />
         </div>
 
+        <Invitations invitations={invitations} />
+
         {boards.length === 0 ? (
-          <p className="border-t border-ink pt-6 text-muted">
-            You don&apos;t have any boards yet. Create one to start adding tasks.
-          </p>
+          invitations.length === 0 && (
+            <p className="border-t border-ink pt-6 text-muted">
+              You don&apos;t have any boards yet. Create one to start adding tasks.
+            </p>
+          )
         ) : (
           <ul className="grid gap-x-6 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">
             {boards.map((board) => {
@@ -50,7 +58,11 @@ export default async function HomePage() {
                     </h2>
                     <p className="mt-1 text-sm text-muted">
                       {total} {total === 1 ? "card" : "cards"}
+                      {board.shared && <> · {ROLE_NAME[board.shared.role]}</>}
                     </p>
+                    {board.shared && (
+                      <p className="truncate text-sm text-muted">Shared by {board.shared.owner}</p>
+                    )}
                   </Link>
                 </li>
               );

@@ -26,17 +26,20 @@ import {
   moveCard,
   type Board,
   type List,
+  type Sharing,
 } from "@/lib/board-model";
 import { BoardSettings } from "./board-settings";
+import { CardDetails } from "./card-details";
 import { CardDialog } from "./card-dialog";
 import { DraggedCard } from "./card-item";
 import { findCollisions, isList, keyboardCoordinates } from "./drag";
 import { InlineForm } from "./inline-form";
 import { ListColumn } from "./list-column";
+import { ShareButton } from "./share-dialog";
 import { newId, useBoard } from "./use-board";
 import { useReducedMotion } from "./use-browser";
 
-export function BoardView({ board: fromServer }: { board: Board }) {
+export function BoardView({ board: fromServer, sharing }: { board: Board; sharing: Sharing }) {
   const { board, change, error, clearError } = useBoard(fromServer);
   // While a card is dragged, the lists as they'd be if it were dropped now.
   const [preview, setPreview] = useState<List[] | null>(null);
@@ -44,6 +47,7 @@ export function BoardView({ board: fromServer }: { board: Board }) {
   const [openCardId, setOpenCardId] = useState<string | null>(null);
   const [deletingListId, setDeletingListId] = useState<string | null>(null);
   const reducedMotion = useReducedMotion();
+  const canEdit = board.role !== "viewer";
 
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
@@ -132,7 +136,16 @@ export function BoardView({ board: fromServer }: { board: Board }) {
               ← Boards
             </Link>
           </div>
-          <BoardSettings board={board} onSave={(fields) => change({ type: "updateBoard", ...fields })} />
+          <div className="flex items-center gap-1">
+            {!canEdit && <p className="mr-2 hidden text-sm text-muted sm:block">View only</p>}
+            <ShareButton board={board} sharing={sharing} />
+            {board.role === "owner" && (
+              <BoardSettings
+                board={board}
+                onSave={(fields) => change({ type: "updateBoard", ...fields })}
+              />
+            )}
+          </div>
         </div>
         <h1 className="mt-4 line-clamp-2 text-4xl font-bold tracking-[-0.045em] break-words sm:text-6xl sm:leading-[1.05]">
           {board.title}
@@ -169,6 +182,7 @@ export function BoardView({ board: fromServer }: { board: Board }) {
                 <ListColumn
                   key={list.id}
                   list={list}
+                  canEdit={canEdit}
                   movingList={dragging?.type === "list"}
                   onRename={(title) => change({ type: "renameList", id: list.id, title })}
                   onDelete={() => {
@@ -181,14 +195,16 @@ export function BoardView({ board: fromServer }: { board: Board }) {
                   onOpenCard={setOpenCardId}
                 />
               ))}
-              <li className="w-[82vw] max-w-72 shrink-0 snap-center border-t-2 border-hairline pt-2 sm:w-72">
-                <InlineForm
-                  label="Add list"
-                  placeholder="List name"
-                  maxLength={MAX_NAME}
-                  onAdd={(title) => change({ type: "addList", id: newId(), title })}
-                />
-              </li>
+              {canEdit && (
+                <li className="w-[82vw] max-w-72 shrink-0 snap-center border-t-2 border-hairline pt-2 sm:w-72">
+                  <InlineForm
+                    label="Add list"
+                    placeholder="List name"
+                    maxLength={MAX_NAME}
+                    onAdd={(title) => change({ type: "addList", id: newId(), title })}
+                  />
+                </li>
+              )}
             </ul>
           </SortableContext>
           <DragOverlay dropAnimation={reducedMotion ? null : undefined}>
@@ -208,7 +224,10 @@ export function BoardView({ board: fromServer }: { board: Board }) {
         )}
       </div>
 
-      {openCard && (
+      {openCard && !canEdit && (
+        <CardDetails key={openCard.id} card={openCard} onClose={() => setOpenCardId(null)} />
+      )}
+      {openCard && canEdit && (
         <CardDialog
           key={openCard.id}
           card={openCard}
@@ -220,7 +239,7 @@ export function BoardView({ board: fromServer }: { board: Board }) {
           onClose={() => setOpenCardId(null)}
         />
       )}
-      {deletingList && (
+      {deletingList && canEdit && (
         <ConfirmDialog
           title="Delete this list?"
           confirmLabel="Delete list"

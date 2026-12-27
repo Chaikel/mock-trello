@@ -9,6 +9,8 @@ import { InlineForm } from "./inline-form";
 
 type Props = {
   list: List;
+  /** False for viewers, who see the list without its controls. */
+  canEdit: boolean;
   /** True while a list, rather than a card, is being dragged. */
   movingList: boolean;
   onRename: (title: string) => void;
@@ -23,7 +25,15 @@ const iconButton =
 // Keeps typing and selecting text in the name box from dragging the list.
 const stop = (event: SyntheticEvent) => event.stopPropagation();
 
-export function ListColumn({ list, movingList, onRename, onDelete, onAddCard, onOpenCard }: Props) {
+export function ListColumn({
+  list,
+  canEdit,
+  movingList,
+  onRename,
+  onDelete,
+  onAddCard,
+  onOpenCard,
+}: Props) {
   const [renaming, setRenaming] = useState(false);
   // After Enter or Escape, focus goes back to the name. Clicking away leaves it alone.
   const [refocus, setRefocus] = useState(false);
@@ -35,7 +45,11 @@ export function ListColumn({ list, movingList, onRename, onDelete, onAddCard, on
     transform,
     transition,
     isDragging,
-  } = useSortable({ id: list.id, data: { type: "list", listId: list.id } });
+  } = useSortable({
+    id: list.id,
+    data: { type: "list", listId: list.id },
+    disabled: !canEdit,
+  });
 
   function stopRenaming(byKeyboard: boolean) {
     setRenaming(false);
@@ -53,8 +67,15 @@ export function ListColumn({ list, movingList, onRename, onDelete, onAddCard, on
       style={{ transform: CSS.Translate.toString(transform), transition }}
       className={`flex max-h-full w-[82vw] max-w-72 shrink-0 snap-center flex-col border-t-2 border-ink sm:w-72 sm:snap-align-none ${isDragging ? "z-10 bg-paper opacity-70" : ""}`}
     >
-      <div {...listeners} className="flex cursor-grab items-center gap-1 py-2 select-none">
-        {renaming ? (
+      <div
+        {...listeners}
+        className={`flex items-center gap-1 py-2 ${canEdit ? "cursor-grab select-none" : ""}`}
+      >
+        {!canEdit ? (
+          <h2 className="flex min-h-9 min-w-0 flex-1 items-center gap-2 font-semibold tracking-[-0.01em]">
+            <ListName list={list} />
+          </h2>
+        ) : renaming ? (
           <input
             autoFocus
             aria-label="List name"
@@ -85,41 +106,42 @@ export function ListColumn({ list, movingList, onRename, onDelete, onAddCard, on
               onClick={() => setRenaming(true)}
               className="flex min-h-9 w-full cursor-[inherit] items-center gap-2 rounded-[3px] text-left font-semibold tracking-[-0.01em]"
             >
-              <span className="min-w-0 break-words">{list.title}</span>
-              <span className="text-sm font-normal text-muted tabular-nums">
-                {list.cards.length}
-              </span>
+              <ListName list={list} />
             </button>
           </h2>
         )}
-        <button
-          type="button"
-          ref={setActivatorNodeRef}
-          {...attributes}
-          aria-label={`Move list ${list.title}`}
-          title="Move list"
-          className={`${iconButton} cursor-grab`}
-        >
-          <svg viewBox="0 0 10 16" className="h-4" fill="currentColor" aria-hidden="true">
-            {[2, 8, 14].map((y) => (
-              <g key={y}>
-                <circle cx="2" cy={y} r="1.4" />
-                <circle cx="8" cy={y} r="1.4" />
-              </g>
-            ))}
-          </svg>
-        </button>
-        <button
-          type="button"
-          onClick={onDelete}
-          aria-label={`Delete list ${list.title}`}
-          title="Delete list"
-          className={iconButton}
-        >
-          <svg viewBox="0 0 12 12" className="h-3" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
-            <path d="M1 1l10 10M11 1L1 11" />
-          </svg>
-        </button>
+        {canEdit && (
+          <>
+            <button
+              type="button"
+              ref={setActivatorNodeRef}
+              {...attributes}
+              aria-label={`Move list ${list.title}`}
+              title="Move list"
+              className={`${iconButton} cursor-grab`}
+            >
+              <svg viewBox="0 0 10 16" className="h-4" fill="currentColor" aria-hidden="true">
+                {[2, 8, 14].map((y) => (
+                  <g key={y}>
+                    <circle cx="2" cy={y} r="1.4" />
+                    <circle cx="8" cy={y} r="1.4" />
+                  </g>
+                ))}
+              </svg>
+            </button>
+            <button
+              type="button"
+              onClick={onDelete}
+              aria-label={`Delete list ${list.title}`}
+              title="Delete list"
+              className={iconButton}
+            >
+              <svg viewBox="0 0 12 12" className="h-3" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+                <path d="M1 1l10 10M11 1L1 11" />
+              </svg>
+            </button>
+          </>
+        )}
       </div>
 
       <SortableContext items={list.cards.map((card) => card.id)} strategy={verticalListSortingStrategy}>
@@ -130,6 +152,7 @@ export function ListColumn({ list, movingList, onRename, onDelete, onAddCard, on
               key={card.id}
               card={card}
               listId={list.id}
+              canEdit={canEdit}
               disabled={movingList}
               onOpen={() => onOpenCard(card.id)}
             />
@@ -137,14 +160,25 @@ export function ListColumn({ list, movingList, onRename, onDelete, onAddCard, on
         </ul>
       </SortableContext>
 
-      <div className="shrink-0 pt-1 pb-1">
-        <InlineForm
-          label="Add card"
-          placeholder="What needs doing?"
-          maxLength={MAX_CARD_TITLE}
-          onAdd={onAddCard}
-        />
-      </div>
+      {canEdit && (
+        <div className="shrink-0 pt-1 pb-1">
+          <InlineForm
+            label="Add card"
+            placeholder="What needs doing?"
+            maxLength={MAX_CARD_TITLE}
+            onAdd={onAddCard}
+          />
+        </div>
+      )}
     </li>
+  );
+}
+
+function ListName({ list }: { list: List }) {
+  return (
+    <>
+      <span className="min-w-0 break-words">{list.title}</span>
+      <span className="text-sm font-normal text-muted tabular-nums">{list.cards.length}</span>
+    </>
   );
 }
