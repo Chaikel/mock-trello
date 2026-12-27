@@ -14,10 +14,40 @@ export const COLOR_CLASS: Record<BoardColor, string> = {
 export const MAX_NAME = 80;
 export const MAX_CARD_TITLE = 300;
 export const MAX_DESCRIPTION = 5000;
+export const MAX_EMAIL = 254;
 
 export type Card = { id: string; title: string; description: string; dueDate: string | null };
 export type List = { id: string; title: string; cards: Card[] };
-export type Board = { id: string; title: string; color: BoardColor; lists: List[] };
+export type Board = {
+  id: string;
+  title: string;
+  color: BoardColor;
+  /** What the person looking at it may do. */
+  role: Role;
+  lists: List[];
+};
+
+/** Roles that can be given to someone. A board's owner is always the person who made it. */
+export const SHARED_ROLES = ["editor", "viewer"] as const;
+export type SharedRole = (typeof SHARED_ROLES)[number];
+export type Role = "owner" | SharedRole;
+
+export const ROLE_NAME: Record<Role, string> = {
+  owner: "Owner",
+  editor: "Editor",
+  viewer: "Viewer",
+};
+
+export type Member = { id: string; label: string; role: SharedRole; isYou: boolean };
+export type SentInvite = { id: string; email: string; role: SharedRole };
+/** Who can open a board. Only the owner is sent the invitations. */
+export type Sharing = { owner: string; members: Member[]; invites: SentInvite[] };
+export type Invitation = {
+  id: string;
+  role: SharedRole;
+  from: string;
+  board: { title: string; color: BoardColor };
+};
 
 export type Change =
   | { type: "updateBoard"; title: string; color: BoardColor }

@@ -25,7 +25,7 @@ export function CardFace({ card }: { card: Card }) {
   );
 }
 
-function DueDate({ date }: { date: string }) {
+export function DueDate({ date }: { date: string }) {
   const today = useToday();
   const label = new Date(`${date}T00:00:00Z`).toLocaleDateString("en-US", {
     timeZone: "UTC",
@@ -40,14 +40,35 @@ function DueDate({ date }: { date: string }) {
   return <span>Due {label}</span>;
 }
 
-type Props = { card: Card; listId: string; disabled: boolean; onOpen: () => void };
+type Props = {
+  card: Card;
+  listId: string;
+  /** False for viewers, who can open a card but not move it. */
+  canEdit: boolean;
+  disabled: boolean;
+  onOpen: () => void;
+};
 
-export function CardItem({ card, listId, disabled, onOpen }: Props) {
+export function CardItem({ card, listId, canEdit, disabled, onOpen }: Props) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: card.id,
     data: { type: "card", listId },
-    disabled: { droppable: disabled },
+    disabled: canEdit ? { droppable: disabled } : true,
   });
+
+  if (!canEdit) {
+    return (
+      <li>
+        <button
+          type="button"
+          onClick={onOpen}
+          className={`${face} block w-full border-hairline hover:border-ink`}
+        >
+          <CardFace card={card} />
+        </button>
+      </li>
+    );
+  }
 
   return (
     <li>

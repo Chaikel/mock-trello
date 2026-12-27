@@ -8,6 +8,7 @@ const board: Board = {
   id: "board",
   title: "Board",
   color: "sky",
+  role: "owner",
   lists: [
     { id: "todo", title: "To do", cards: [card("a"), card("b"), card("c")] },
     { id: "done", title: "Done", cards: [card("d")] },
