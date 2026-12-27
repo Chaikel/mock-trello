@@ -28,11 +28,15 @@ export function Dialog({ title, onClose, canClose, children }: DialogProps) {
       ref={ref}
       aria-labelledby={titleId}
       onKeyDown={(event) => {
+        // A dialog opened from inside this one handles its own keys.
+        if ((event.target as Element).closest("dialog") !== event.currentTarget) return;
         // Browsers can ignore a cancelled "cancel" event, so stop the key itself.
         if (event.key !== "Escape" || event.nativeEvent.isComposing) return;
         if (canClose && !canClose()) event.preventDefault();
       }}
       onCancel={(event) => {
+        // React also passes on events from a dialog opened inside this one.
+        if (event.target !== event.currentTarget) return;
         // Other ways to dismiss, such as the back gesture on Android.
         if (canClose && !canClose()) event.preventDefault();
       }}

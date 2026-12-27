@@ -15,8 +15,17 @@ export const MAX_NAME = 80;
 export const MAX_CARD_TITLE = 300;
 export const MAX_DESCRIPTION = 5000;
 export const MAX_EMAIL = 254;
+export const MAX_COMMENT = 2000;
 
-export type Card = { id: string; title: string; description: string; dueDate: string | null };
+/** The parts of a card that are edited together and saved with a button. */
+export type CardFields = {
+  id: string;
+  title: string;
+  description: string;
+  dueDate: string | null;
+};
+/** `assignees` holds the ids of people on the board. */
+export type Card = CardFields & { assignees: string[]; commentCount: number };
 export type List = { id: string; title: string; cards: Card[] };
 export type Board = {
   id: string;
@@ -41,7 +50,22 @@ export const ROLE_NAME: Record<Role, string> = {
 export type Member = { id: string; label: string; role: SharedRole; isYou: boolean };
 export type SentInvite = { id: string; email: string; role: SharedRole };
 /** Who can open a board. Only the owner is sent the invitations. */
-export type Sharing = { owner: string; members: Member[]; invites: SentInvite[] };
+export type Sharing = {
+  owner: string;
+  members: Member[];
+  invites: SentInvite[];
+  /** The owner and members, as shown on cards. */
+  people: Person[];
+};
+export type Person = { id: string; name: string };
+export type Comment = {
+  id: string;
+  text: string;
+  author: string;
+  isYours: boolean;
+  createdAt: string;
+  edited: boolean;
+};
 export type Invitation = {
   id: string;
   role: SharedRole;
@@ -57,7 +81,10 @@ export type Change =
   // cardCount is how many cards the user could see, so unseen ones aren't deleted.
   | { type: "deleteList"; id: string; cardCount: number }
   | { type: "addCard"; id: string; listId: string; title: string }
-  | ({ type: "updateCard" } & Card)
+  | ({ type: "updateCard" } & CardFields)
+  // One person at a time, so two people assigning at once don't undo each other.
+  | { type: "assignCard"; id: string; personId: string }
+  | { type: "unassignCard"; id: string; personId: string }
   | { type: "moveCard"; id: string; listId: string; index: number }
   | { type: "deleteCard"; id: string };
 
@@ -80,6 +107,16 @@ export function moveList(lists: List[], id: string, index: number) {
   const list = lists.find((l) => l.id === id);
   if (!list) return lists;
   return insertAt(lists.filter((l) => l.id !== id), list, index);
+}
+
+function editCard(board: Board, id: string, edit: (card: Card) => Card): Board {
+  return {
+    ...board,
+    lists: board.lists.map((list) => ({
+      ...list,
+      cards: list.cards.map((card) => (card.id === id ? edit(card) : card)),
+    })),
+  };
 }
 
 /**
@@ -105,7 +142,14 @@ export function applyChange(board: Board, change: Change): Board {
       return { ...board, lists: lists.filter((list) => list.id !== change.id) };
     case "addCard": {
       if (lists.some((list) => list.cards.some((card) => card.id === change.id))) return board;
-      const card = { id: change.id, title: change.title, description: "", dueDate: null };
+      const card: Card = {
+        id: change.id,
+        title: change.title,
+        description: "",
+        dueDate: null,
+        assignees: [],
+        commentCount: 0,
+      };
       return {
         ...board,
         lists: lists.map((l) => (l.id === change.listId ? { ...l, cards: [...l.cards, card] } : l)),
@@ -113,14 +157,17 @@ export function applyChange(board: Board, change: Change): Board {
     }
     case "updateCard": {
       const { id, title, description, dueDate } = change;
-      return {
-        ...board,
-        lists: lists.map((list) => ({
-          ...list,
-          cards: list.cards.map((c) => (c.id === id ? { id, title, description, dueDate } : c)),
-        })),
-      };
+      return editCard(board, id, (card) => ({ ...card, title, description, dueDate }));
     }
+    case "assignCard":
+    case "unassignCard":
+      return editCard(board, change.id, (card) => {
+        const others = card.assignees.filter((personId) => personId !== change.personId);
+        return {
+          ...card,
+          assignees: change.type === "assignCard" ? [...others, change.personId] : others,
+        };
+      });
     case "moveCard":
       return { ...board, lists: moveCard(lists, change.id, change.listId, change.index) };
     case "deleteCard":

@@ -22,6 +22,7 @@ import {
 } from "@/lib/board-model";
 import { call } from "@/lib/call-action";
 import { cancelInvite, changeRole, leaveBoard, removeMember, sendInvite } from "../actions";
+import { Initial } from "./people";
 
 type Props = { board: Board; sharing: Sharing };
 
@@ -208,12 +209,7 @@ function Person({
 }: PersonProps) {
   return (
     <li className="flex min-h-16 flex-wrap items-center gap-x-3 py-2 sm:flex-nowrap">
-      <span
-        aria-hidden="true"
-        className={`grid size-9 shrink-0 place-items-center rounded-[3px] text-sm font-semibold uppercase ${waiting ? "border border-dashed border-line text-muted" : "bg-ink text-white"}`}
-      >
-        {label.charAt(0)}
-      </span>
+      <Initial name={label} size="large" outlined={waiting} />
       <div className="min-w-0 flex-1 basis-40 text-sm">
         <p className="font-medium [overflow-wrap:anywhere]">{label}</p>
         {note && <p className="text-muted">{note}</p>}

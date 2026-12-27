@@ -7,20 +7,23 @@ So far:
 - Sign up and log in with email and password, and reset a forgotten password.
 - Make boards with lists and cards, and drag them into order. Boards are private
   until their owner shares them.
+- Assign cards to people on the board, and comment on cards.
 - Share a board by inviting someone by the email on their account. The invitation
   appears on their Boards page, where they accept or decline. No email is sent.
 
 | Role   | Can do                                                                   |
 | ------ | ------------------------------------------------------------------------ |
 | Owner  | Everything, including people, the board's name and color, and deleting it |
-| Editor | Add, edit, move and delete lists and cards                               |
-| Viewer | Open the board and read its cards                                        |
+| Editor | Change lists and cards, assign people, and comment                       |
+| Viewer | Open the board and read its cards and comments                           |
 
-The owner is whoever made the board. Editors and viewers can leave it.
+The owner is whoever made the board. Editors and viewers can leave it, which clears
+their assigned cards but keeps their comments. People edit and delete their own
+comments; the owner can delete anyone's.
 
-All reading and saving of boards goes through `src/lib/boards.ts`, and sharing through
-`src/lib/sharing.ts`. They check who is logged in and what their role allows. Keep it
-that way when adding features.
+All reading and saving of boards goes through `src/lib/boards.ts`, sharing through
+`src/lib/sharing.ts`, and comments through `src/lib/comments.ts`. They check who is
+logged in and what their role allows. Keep it that way when adding features.
 
 ## Set up
 
@@ -34,8 +37,9 @@ You can also create an account from the terminal:
 
 ## Tests
 
-`npm test` checks adding, editing, deleting and ordering cards, plus invitations and
-what each role can do. It uses a temporary database, so your own boards aren't touched.
+`npm test` checks adding, editing, deleting and ordering cards, plus invitations,
+assigning, comments and what each role can do. It uses a temporary database, so
+your own boards aren't touched.
 
 ## Before going live
 

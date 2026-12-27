@@ -4,9 +4,11 @@ import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import type { BoardColor, Change, SharedRole } from "@/lib/board-model";
 import * as boards from "@/lib/boards";
+import * as comments from "@/lib/comments";
 import * as sharing from "@/lib/sharing";
 
-// Anyone can call these directly. The checks are in lib/boards.ts and lib/sharing.ts.
+// Anyone can call these directly. The checks are in lib/boards.ts, lib/sharing.ts
+// and lib/comments.ts.
 
 function describe(error: unknown) {
   if (error instanceof boards.BoardError) return error.message;
@@ -54,6 +56,35 @@ export async function changeRole(boardId: string, memberId: string, role: Shared
 
 export async function removeMember(boardId: string, memberId: string) {
   return attempt(() => sharing.removeMember(boardId, memberId));
+}
+
+// These return the card's comments as they are now, and a message if something failed.
+
+async function withComments(boardId: string, cardId: string, error: string | null) {
+  try {
+    return { error, comments: await comments.getComments(boardId, cardId) };
+  } catch (e) {
+    return { error: error ?? describe(e), comments: null };
+  }
+}
+
+export async function loadComments(boardId: string, cardId: string) {
+  return withComments(boardId, cardId, null);
+}
+
+export async function addComment(boardId: string, cardId: string, text: string) {
+  const error = await attempt(() => comments.addComment(boardId, cardId, text));
+  return withComments(boardId, cardId, error);
+}
+
+export async function editComment(boardId: string, cardId: string, id: string, text: string) {
+  const error = await attempt(() => comments.editComment(boardId, cardId, id, text));
+  return withComments(boardId, cardId, error);
+}
+
+export async function deleteComment(boardId: string, cardId: string, id: string) {
+  const error = await attempt(() => comments.deleteComment(boardId, cardId, id));
+  return withComments(boardId, cardId, error);
 }
 
 export async function leaveBoard(boardId: string) {

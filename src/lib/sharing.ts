@@ -7,7 +7,8 @@ import {
   type SharedRole,
   type Sharing,
 } from "@/lib/board-model";
-import { BoardError, id, invalid, requireRole, requireUserId, sharedRole } from "@/lib/boards";
+import { BoardError, id, invalid, requireRole, requireUserId, sharedRole, visibleTo } from "@/lib/boards";
+import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
 
 // Who can open a board. Someone invited has no access until they accept.
@@ -51,10 +52,10 @@ function limitTries(userId: string) {
 export async function getSharing(boardId: string): Promise<Sharing | null> {
   const userId = await requireUserId();
   const board = await db.board.findFirst({
-    where: { id: boardId, OR: [{ userId }, { members: { some: { userId } } }] },
+    where: { id: boardId, ...visibleTo(userId) },
     select: {
       userId: true,
-      user: { select: { email: true } },
+      user: { select: { id: true, name: true, email: true } },
       members: {
         orderBy: { createdAt: "asc" },
         select: { id: true, role: true, user: { select: { id: true, name: true, email: true } } },
@@ -67,6 +68,8 @@ export async function getSharing(boardId: string): Promise<Sharing | null> {
   });
   if (!board) return null;
   const isOwner = board.userId === userId;
+  const everyone = [board.user, ...board.members.map((member) => member.user)];
+  const sameName = (name: string) => everyone.filter((user) => user.name === name).length > 1;
   return {
     owner: board.user.email,
     members: board.members.map(({ id, role, user }) => ({
@@ -82,6 +85,11 @@ export async function getSharing(boardId: string): Promise<Sharing | null> {
           role: sharedRole(role),
         }))
       : [],
+    people: everyone.map(({ id, name, email }) => ({
+      id,
+      // The owner can see emails, which tell two people with the same name apart.
+      name: isOwner && sameName(name) ? email : name,
+    })),
   };
 }
 
@@ -178,15 +186,22 @@ export async function removeMember(boardId: string, memberId: string) {
   const userId = await requireUserId();
   await db.$transaction(async (tx) => {
     const board = await requireRole(tx, boardId, userId, "owner");
-    const { count } = await tx.boardMember.deleteMany({
+    const member = await tx.boardMember.findFirst({
       where: { id: id(memberId), boardId: board },
     });
-    if (!count) throw memberGone();
+    if (!member) throw memberGone();
+    await endMembership(tx, board, member.userId);
   });
+}
+
+/** Their comments stay, but their cards are free for someone else. */
+async function endMembership(tx: Prisma.TransactionClient, boardId: string, userId: string) {
+  const { count } = await tx.boardMember.deleteMany({ where: { boardId, userId } });
+  if (count) await tx.cardAssignee.deleteMany({ where: { userId, card: { list: { boardId } } } });
 }
 
 /** Does nothing if they've already been removed. The owner isn't a member, so can't leave. */
 export async function leaveBoard(boardId: string) {
   const userId = await requireUserId();
-  await db.boardMember.deleteMany({ where: { boardId: id(boardId), userId } });
+  await db.$transaction((tx) => endMembership(tx, id(boardId), userId));
 }
