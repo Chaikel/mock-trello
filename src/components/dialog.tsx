@@ -1,0 +1,71 @@
+"use client";
+
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { FormError, SmallButton } from "@/components/ui";
+
+type DialogProps = { title: string; onClose: () => void; children: ReactNode };
+
+/** Opens when rendered. Stop rendering it to close it. */
+export function Dialog({ title, onClose, children }: DialogProps) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+
+  useEffect(() => {
+    const dialog = ref.current;
+    dialog?.showModal();
+    // Next.js keeps pages mounted after you leave them, so close it here too.
+    return () => dialog?.close();
+  }, []);
+
+  return (
+    <dialog
+      ref={ref}
+      aria-labelledby={titleId}
+      onClose={(event) => {
+        // The event arrives late, so check the dialog wasn't reopened meanwhile.
+        if (!event.currentTarget.open) onClose();
+      }}
+      className="m-auto w-[calc(100%-2rem)] max-w-lg rounded-[3px] border border-ink bg-paper p-6 text-ink backdrop:bg-ink/40 sm:p-8"
+    >
+      <h2 id={titleId} className="mb-6 text-3xl font-bold tracking-[-0.04em] text-balance">
+        {title}
+      </h2>
+      {children}
+    </dialog>
+  );
+}
+
+type ConfirmDialogProps = {
+  title: string;
+  children: ReactNode;
+  confirmLabel: string;
+  /** Can return a message if it didn't work. */
+  onConfirm: () => void | Promise<string | null | void>;
+  onClose: () => void;
+};
+
+export function ConfirmDialog({ title, children, confirmLabel, onConfirm, onClose }: ConfirmDialogProps) {
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function confirm() {
+    setPending(true);
+    setError((await onConfirm()) ?? null);
+    setPending(false);
+  }
+
+  return (
+    <Dialog title={title} onClose={onClose}>
+      <p className="mb-6 leading-relaxed break-words">{children}</p>
+      <FormError message={error} />
+      <div className="mt-6 flex justify-end gap-2">
+        <SmallButton look="quiet" onClick={onClose} autoFocus>
+          Cancel
+        </SmallButton>
+        <SmallButton look="danger" onClick={confirm} disabled={pending}>
+          {confirmLabel}
+        </SmallButton>
+      </div>
+    </Dialog>
+  );
+}

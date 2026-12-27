@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Button, FormError } from "@/components/ui";
+import { FormError, SmallButton } from "@/components/ui";
 import { authClient, describeError, NETWORK_ERROR } from "@/lib/auth-client";
 
 export function LogOutButton() {
@@ -25,11 +25,11 @@ export function LogOutButton() {
   }
 
   return (
-    <div className="space-y-4">
-      <Button type="button" onClick={logOut} disabled={pending}>
-        {pending ? "Logging out…" : "Log out"}
-      </Button>
+    <div className="flex items-center gap-3">
       <FormError message={error} />
+      <SmallButton look="quiet" onClick={logOut} disabled={pending}>
+        {pending ? "Logging out…" : "Log out"}
+      </SmallButton>
     </div>
   );
 }
