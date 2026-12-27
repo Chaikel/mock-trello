@@ -3,21 +3,52 @@
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import type { Card } from "@/lib/board-model";
+import { Initial, useAssignees } from "./people";
 import { useToday } from "./use-browser";
 
 const face = "rounded-[3px] border bg-white p-3 text-left text-sm leading-snug";
 
+const MAX_INITIALS = 3;
+
 export function CardFace({ card }: { card: Card }) {
+  const assignees = useAssignees(card.assignees);
   return (
     <>
       <p className="break-words whitespace-pre-wrap">{card.title}</p>
-      {(card.dueDate || card.description) && (
-        <div className="mt-2.5 flex items-center gap-2 text-xs text-muted">
+      {(card.dueDate || card.description || card.commentCount > 0 || assignees.length > 0) && (
+        <div className="mt-2.5 flex min-h-5 items-center gap-2.5 text-xs text-muted">
           {card.dueDate && <DueDate date={card.dueDate} />}
           {card.description && (
             <svg viewBox="0 0 14 10" className="w-3.5" role="img" aria-label="Has a description">
               <path d="M0 1h14M0 5h14M0 9h8" stroke="currentColor" strokeWidth="1.5" />
             </svg>
+          )}
+          {card.commentCount > 0 && (
+            <span className="flex items-center gap-1 tabular-nums">
+              <svg viewBox="0 0 14 13" className="w-3.5" fill="none" aria-hidden="true">
+                <path d="M1 1h12v8H6l-3 3V9H1z" stroke="currentColor" strokeWidth="1.5" />
+              </svg>
+              {card.commentCount}
+              <span className="sr-only">{card.commentCount === 1 ? "comment" : "comments"}</span>
+            </span>
+          )}
+          {assignees.length > 0 && (
+            <span
+              className="ml-auto flex items-center gap-0.5"
+              title={assignees.map((person) => person.name).join(", ")}
+            >
+              <span className="sr-only">
+                Assigned to {assignees.map((person) => person.name).join(", ")}
+              </span>
+              {assignees.slice(0, MAX_INITIALS).map((person) => (
+                <Initial key={person.id} name={person.name} size="small" />
+              ))}
+              {assignees.length > MAX_INITIALS && (
+                <span aria-hidden="true" className="ml-1">
+                  +{assignees.length - MAX_INITIALS}
+                </span>
+              )}
+            </span>
           )}
         </div>
       )}

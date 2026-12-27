@@ -1,8 +1,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { applyChange, type Board, type Change } from "@/lib/board-model";
+import { applyChange, type Board, type Card, type Change } from "@/lib/board-model";
 
-const card = (id: string) => ({ id, title: id, description: "", dueDate: null });
+const card = (id: string): Card => ({
+  id,
+  title: id,
+  description: "",
+  dueDate: null,
+  assignees: id === "b" ? ["dana"] : [],
+  commentCount: 0,
+});
 
 const board: Board = {
   id: "board",
@@ -40,5 +47,15 @@ for (const [name, change, expected] of cases) {
 test("edits only the chosen card", () => {
   const edited = { id: "b", title: "New", description: "Notes", dueDate: "2027-01-02" };
   const after = applyChange(board, { type: "updateCard", ...edited });
-  assert.deepEqual(after.lists[0].cards, [card("a"), edited, card("c")]);
+  assert.deepEqual(after.lists[0].cards, [card("a"), { ...card("b"), ...edited }, card("c")]);
+});
+
+test("assigns and unassigns one person at a time", () => {
+  const people = (b: Board) => b.lists[0].cards[1].assignees;
+  const assign: Change = { type: "assignCard", id: "b", personId: "sam" };
+  const both = applyChange(board, assign);
+  assert.deepEqual(people(both), ["dana", "sam"]);
+  assert.deepEqual(people(applyChange(both, assign)), ["dana", "sam"]);
+  const unassign: Change = { type: "unassignCard", id: "b", personId: "dana" };
+  assert.deepEqual(people(applyChange(both, unassign)), ["sam"]);
 });

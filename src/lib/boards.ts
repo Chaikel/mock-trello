@@ -17,13 +17,13 @@ import {
 import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
 
-// Every read and write of a board goes through this file or sharing.ts, and each
-// one checks who is logged in and what their role on the board lets them do.
+// Every read and write of a board goes through this file, sharing.ts or comments.ts,
+// and each one checks who is logged in and what their role on the board lets them do.
 
 /** An error whose message is safe to show to the user. */
 export class BoardError extends Error {}
 
-const gone = () => new BoardError("That no longer exists, so the change wasn't saved.");
+export const gone = () => new BoardError("That no longer exists, so the change wasn't saved.");
 export const invalid = () => new BoardError("That change isn't valid, so it wasn't saved.");
 
 export const getUser = cache(async () => {
@@ -38,7 +38,7 @@ export async function requireUserId() {
 }
 
 /** Matches boards someone owns or has joined. An invitation alone isn't enough. */
-const visibleTo = (userId: string) => ({
+export const visibleTo = (userId: string) => ({
   OR: [{ userId }, { members: { some: { userId } } }],
 });
 
@@ -152,7 +152,14 @@ export const getBoard = cache(async (boardId: string): Promise<Board | null> => 
           title: true,
           cards: {
             orderBy: { position: "asc" },
-            select: { id: true, title: true, description: true, dueDate: true },
+            select: {
+              id: true,
+              title: true,
+              description: true,
+              dueDate: true,
+              assignees: { orderBy: { createdAt: "asc" }, select: { userId: true } },
+              _count: { select: { comments: true } },
+            },
           },
         },
       },
@@ -164,7 +171,14 @@ export const getBoard = cache(async (boardId: string): Promise<Board | null> => 
       title: board.title,
       color: board.color as BoardColor,
       role: board.userId === userId ? "owner" : sharedRole(board.members[0].role),
-      lists: board.lists,
+      lists: board.lists.map((list) => ({
+        ...list,
+        cards: list.cards.map(({ assignees, _count, ...card }) => ({
+          ...card,
+          assignees: assignees.map((assignee) => assignee.userId),
+          commentCount: _count.comments,
+        })),
+      })),
     }
   );
 });
@@ -299,6 +313,27 @@ export async function saveChange(boardId: string, change: Change) {
           }),
         );
         return;
+
+      case "assignCard":
+      case "unassignCard": {
+        const card = await tx.card.findFirst({ where: cardWhere(change.id) });
+        if (!card) throw gone();
+        const userId = change.personId;
+        if (typeof userId !== "string") throw invalid();
+        if (change.type === "unassignCard") {
+          await tx.cardAssignee.deleteMany({ where: { cardId: card.id, userId } });
+          return;
+        }
+        if (!(await tx.board.findFirst({ where: { id: board.id, ...visibleTo(userId) } }))) {
+          throw new BoardError("That person isn't on this board, so the card wasn't assigned.");
+        }
+        await tx.cardAssignee.upsert({
+          where: { cardId_userId: { cardId: card.id, userId } },
+          create: { cardId: card.id, userId },
+          update: {},
+        });
+        return;
+      }
 
       case "moveCard": {
         const card = await tx.card.findFirst({ where: cardWhere(change.id) });

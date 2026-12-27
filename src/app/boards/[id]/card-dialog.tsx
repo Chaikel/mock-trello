@@ -3,11 +3,18 @@
 import { useRef, useState, type FormEvent } from "react";
 import { ConfirmDialog, Dialog } from "@/components/dialog";
 import { Field, FormError, SmallButton } from "@/components/ui";
-import { MAX_CARD_TITLE, MAX_DESCRIPTION, type Card } from "@/lib/board-model";
+import { MAX_CARD_TITLE, MAX_DESCRIPTION, type Card, type CardFields, type Role } from "@/lib/board-model";
+import { Comments, hasUnsentComment } from "./comments";
+import { AssigneePicker } from "./people";
 
 type Props = {
+  boardId: string;
+  role: Role;
   card: Card;
-  onSave: (card: Card) => void;
+  /** Why the last change to the board wasn't saved. */
+  saveError: string | null;
+  onSave: (fields: CardFields) => void;
+  onAssign: (personId: string, assign: boolean) => void;
   onDelete: () => void;
   onClose: () => void;
 };
@@ -21,12 +28,24 @@ function readFields(form: HTMLFormElement) {
   };
 }
 
-export function CardDialog({ card, onSave, onDelete, onClose }: Props) {
+export function CardDialog({
+  boardId,
+  role,
+  card,
+  saveError,
+  onSave,
+  onAssign,
+  onDelete,
+  onClose,
+}: Props) {
   const [error, setError] = useState<string | null>(null);
   const [asking, setAsking] = useState<"delete" | "discard" | null>(null);
   // The card as it was when this opened. A save in the background can refresh `card`.
-  const [original] = useState(card);
+  const [original, setOriginal] = useState<CardFields>(card);
   const form = useRef<HTMLFormElement>(null);
+  const comments = useRef<HTMLDivElement>(null);
+
+  const unsent = () => comments.current !== null && hasUnsentComment(comments.current);
 
   /** Asks first if there are unsaved edits. */
   function canClose() {
@@ -35,7 +54,8 @@ export function CardDialog({ card, onSave, onDelete, onClose }: Props) {
     const edited =
       fields.title !== original.title ||
       fields.description !== original.description ||
-      fields.dueDate !== original.dueDate;
+      fields.dueDate !== original.dueDate ||
+      unsent();
     if (edited) setAsking("discard");
     return !edited;
   }
@@ -44,8 +64,23 @@ export function CardDialog({ card, onSave, onDelete, onClose }: Props) {
     event.preventDefault();
     const fields = readFields(event.currentTarget);
     if (!fields.title) return setError("Give the card a title.");
-    onSave({ id: card.id, ...fields });
-    onClose();
+    const saved = { id: card.id, ...fields };
+    // Someone else may have edited the card meanwhile. Keep what they changed in
+    // any field that wasn't touched here.
+    onSave({
+      id: card.id,
+      title: fields.title === original.title ? card.title : fields.title,
+      description:
+        fields.description === original.description ? card.description : fields.description,
+      dueDate: fields.dueDate === original.dueDate ? card.dueDate : fields.dueDate,
+    });
+    // The card is saved, but a comment still being written would be lost.
+    if (unsent()) {
+      setOriginal(saved);
+      setAsking("discard");
+    } else {
+      onClose();
+    }
   }
 
   return (
@@ -80,7 +115,8 @@ export function CardDialog({ card, onSave, onDelete, onClose }: Props) {
             max="9999-12-31"
             required={false}
           />
-          <FormError message={error} />
+          <AssigneePicker assignees={card.assignees} onToggle={onAssign} />
+          <FormError message={error ?? saveError} />
           <div className="flex flex-wrap justify-between gap-2">
             <SmallButton look="quietDanger" className="-ml-4" onClick={() => setAsking("delete")}>
               Delete card
@@ -93,6 +129,9 @@ export function CardDialog({ card, onSave, onDelete, onClose }: Props) {
             </div>
           </div>
         </form>
+        <div ref={comments}>
+          <Comments boardId={boardId} cardId={card.id} role={role} />
+        </div>
       </Dialog>
       {asking === "delete" && (
         <ConfirmDialog
@@ -101,7 +140,8 @@ export function CardDialog({ card, onSave, onDelete, onClose }: Props) {
           onConfirm={onDelete}
           onClose={() => setAsking(null)}
         >
-          “{original.title}” will be deleted. This can&apos;t be undone.
+          “{original.title}”{card.commentCount > 0 && " and its comments"} will be deleted. This
+          can&apos;t be undone.
         </ConfirmDialog>
       )}
       {asking === "discard" && (
@@ -112,7 +152,7 @@ export function CardDialog({ card, onSave, onDelete, onClose }: Props) {
           onConfirm={onClose}
           onClose={() => setAsking(null)}
         >
-          Your edits to this card haven&apos;t been saved.
+          You have edits or a comment on this card that haven&apos;t been saved.
         </ConfirmDialog>
       )}
     </>
