@@ -21,6 +21,11 @@ is logged in and that the board is theirs. Keep it that way when adding features
 You can also create an account from the terminal:
 `npm run create-user -- you@example.com`
 
+## Tests
+
+`npm test` checks adding, editing, deleting and ordering cards. It uses a temporary
+database, so your own boards aren't touched.
+
 ## Before going live
 
 Anyone who can open the site can sign up, and emails are not verified yet. Add

@@ -7,6 +7,7 @@
     "build": "next build",
     "start": "next start -p 3000",
     "lint": "eslint",
+    "test": "tsx --tsconfig tests/tsconfig.json --experimental-test-module-mocks --test \"tests/*.test.ts\"",
     "postinstall": "prisma generate",
     "db:migrate": "prisma migrate dev",
     "create-user": "tsx scripts/create-user.ts"

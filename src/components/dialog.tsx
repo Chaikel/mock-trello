@@ -3,10 +3,16 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { FormError, SmallButton } from "@/components/ui";
 
-type DialogProps = { title: string; onClose: () => void; children: ReactNode };
+type DialogProps = {
+  title: string;
+  onClose: () => void;
+  /** Called when the user tries to dismiss it. Return false to keep it open. */
+  canClose?: () => boolean;
+  children: ReactNode;
+};
 
 /** Opens when rendered. Stop rendering it to close it. */
-export function Dialog({ title, onClose, children }: DialogProps) {
+export function Dialog({ title, onClose, canClose, children }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
 
@@ -21,6 +27,15 @@ export function Dialog({ title, onClose, children }: DialogProps) {
     <dialog
       ref={ref}
       aria-labelledby={titleId}
+      onKeyDown={(event) => {
+        // Browsers can ignore a cancelled "cancel" event, so stop the key itself.
+        if (event.key !== "Escape" || event.nativeEvent.isComposing) return;
+        if (canClose && !canClose()) event.preventDefault();
+      }}
+      onCancel={(event) => {
+        // Other ways to dismiss, such as the back gesture on Android.
+        if (canClose && !canClose()) event.preventDefault();
+      }}
       onClose={(event) => {
         // The event arrives late, so check the dialog wasn't reopened meanwhile.
         if (!event.currentTarget.open) onClose();
@@ -39,12 +54,20 @@ type ConfirmDialogProps = {
   title: string;
   children: ReactNode;
   confirmLabel: string;
+  cancelLabel?: string;
   /** Can return a message if it didn't work. */
   onConfirm: () => void | Promise<string | null | void>;
   onClose: () => void;
 };
 
-export function ConfirmDialog({ title, children, confirmLabel, onConfirm, onClose }: ConfirmDialogProps) {
+export function ConfirmDialog({
+  title,
+  children,
+  confirmLabel,
+  cancelLabel = "Cancel",
+  onConfirm,
+  onClose,
+}: ConfirmDialogProps) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -60,7 +83,7 @@ export function ConfirmDialog({ title, children, confirmLabel, onConfirm, onClos
       <FormError message={error} />
       <div className="mt-6 flex justify-end gap-2">
         <SmallButton look="quiet" onClick={onClose} autoFocus>
-          Cancel
+          {cancelLabel}
         </SmallButton>
         <SmallButton look="danger" onClick={confirm} disabled={pending}>
           {confirmLabel}
