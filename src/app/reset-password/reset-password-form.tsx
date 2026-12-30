@@ -63,7 +63,7 @@ export function ResetPasswordForm({ token }: { token: string }) {
           {pending ? "Saving…" : "Save new password"}
         </Button>
       </form>
-      <p className="text-center text-sm">
+      <p className="text-sm">
         <Link href="/forgot-password" className={textLink}>
           Get a new link
         </Link>

@@ -75,7 +75,7 @@ export function Bell({ unread: initialUnread, openCardId = null, here, refreshPa
         popoverTarget={sheetId}
         aria-expanded={open}
         aria-label={unread ? `Notifications, ${countLabel(unread)} unread` : "Notifications"}
-        className="relative grid size-10 shrink-0 place-items-center rounded-[3px] transition-colors hover:bg-ink/8"
+        className="relative grid size-10 shrink-0 place-items-center rounded-control transition-colors hover:bg-ink/8"
       >
         <svg viewBox="0 0 20 20" className="size-5" fill="none" aria-hidden="true">
           <path
@@ -87,7 +87,7 @@ export function Bell({ unread: initialUnread, openCardId = null, here, refreshPa
         {unread > 0 && (
           <span
             aria-hidden="true"
-            className="absolute top-0.5 left-[1.375rem] h-4.5 min-w-4.5 overflow-hidden rounded-[2px] bg-accent px-1 text-center text-[0.6875rem] leading-4.5 font-semibold text-white tabular-nums"
+            className="absolute top-0.5 left-[1.375rem] h-4.5 min-w-4.5 overflow-hidden rounded-full bg-ink px-1 text-center text-[0.6875rem] leading-4.5 font-semibold text-paper tabular-nums"
           >
             <span key={countLabel(unread)} className="count-in block">
               {countLabel(unread)}
@@ -123,11 +123,11 @@ export function Bell({ unread: initialUnread, openCardId = null, here, refreshPa
           event.currentTarget.focus();
           load();
         }}
-        className="sheet fixed inset-0 m-0 h-dvh max-h-none w-auto max-w-none flex-col bg-paper text-ink outline-none! open:flex sm:inset-auto sm:top-(--top) sm:right-(--right) sm:h-auto sm:max-h-[min(40rem,calc(100dvh-var(--top)-1.5rem))] sm:w-104 sm:rounded-[3px] sm:border sm:border-ink"
+        className="surface sheet fixed inset-0 m-0 h-dvh max-h-none w-auto max-w-none flex-col outline-none! open:flex sm:inset-auto sm:top-(--top) sm:right-(--right) sm:h-auto sm:max-h-[min(40rem,calc(100dvh-var(--top)-1.5rem))] sm:w-104 sm:rounded-panel sm:shadow-float"
       >
-        <div className="shrink-0 border-b border-ink px-5 pt-5 pb-3 sm:px-6 sm:pt-6">
+        <div className="shrink-0 border-b border-hairline px-5 pt-5 pb-3 sm:px-6 sm:pt-6">
           <div className="flex items-start justify-between gap-4">
-            <h2 id={headingId} className="text-3xl font-bold tracking-[-0.04em]">
+            <h2 id={headingId} className="text-2xl font-semibold tracking-[-0.02em]">
               Notifications
             </h2>
             <SmallButton look="quiet" className="-mr-3 px-3 sm:hidden" onClick={close}>
@@ -139,7 +139,7 @@ export function Bell({ unread: initialUnread, openCardId = null, here, refreshPa
             {canClear && notices && (
               <button
                 type="button"
-                className="rounded-[3px] py-1 font-medium text-ink underline-offset-4 hover:underline"
+                className="rounded-md py-1 font-medium text-ink underline-offset-4 hover:underline"
                 onClick={() => {
                   // This button is about to go, so keep the keyboard in the panel.
                   sheet.current?.focus();
@@ -191,7 +191,7 @@ export function Bell({ unread: initialUnread, openCardId = null, here, refreshPa
             <p className="px-5 py-10 text-muted sm:px-6">You&apos;re all caught up.</p>
           )}
           {notices && notices.length > 0 && (
-            <ul className="divide-y divide-hairline">
+            <ul className="py-2">
               {notices.map((notice) => (
                 <Row
                   key={notice.id}
@@ -229,7 +229,7 @@ function Row({ notice, onFollow, onRead, onAnswer }: RowProps) {
   const content = (
     <>
       {unread && (
-        <span aria-hidden="true" className="absolute inset-y-0 left-0 w-[3px] bg-accent" />
+        <span aria-hidden="true" className="absolute top-7 left-1.5 size-2 rounded-full bg-accent sm:left-2" />
       )}
       <span className={unread ? "" : "opacity-40"}>
         <Initial name={actors[0]} size="medium" />
@@ -247,7 +247,7 @@ function Row({ notice, onFollow, onRead, onAnswer }: RowProps) {
           </span>
         )}
         <span className="mt-1.5 flex items-center gap-2 text-xs text-muted">
-          <span aria-hidden="true" className={`size-2 shrink-0 rounded-[1px] ${COLOR_CLASS[board.color]}`} />
+          <span aria-hidden="true" className={`size-2.5 shrink-0 rounded-full ${COLOR_CLASS[board.color]}`} />
           {card && <span className="truncate">{board.title}</span>}
           {card && <span aria-hidden="true">·</span>}
           <time dateTime={createdAt} className="shrink-0">
@@ -257,7 +257,7 @@ function Row({ notice, onFollow, onRead, onAnswer }: RowProps) {
       </span>
     </>
   );
-  const shape = "relative flex w-full gap-3 px-5 py-4 text-left sm:px-6";
+  const shape = "relative flex w-full gap-3 px-5 py-3.5 text-left sm:px-6";
   const focus = "transition-colors hover:bg-ink/4 focus-visible:-outline-offset-2";
 
   if (type === "invite") {

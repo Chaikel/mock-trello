@@ -21,7 +21,7 @@ type Props = {
 };
 
 const iconButton =
-  "grid size-9 shrink-0 place-items-center rounded-[3px] text-muted transition-colors hover:bg-ink/6 hover:text-ink";
+  "grid size-8 shrink-0 place-items-center rounded-lg text-muted transition-colors hover:bg-ink/10 hover:text-ink";
 
 // Keeps typing and selecting text in the name box from dragging the list.
 const stop = (event: SyntheticEvent) => event.stopPropagation();
@@ -68,7 +68,7 @@ export function ListColumn({
       ref={setNodeRef}
       data-glide={list.id}
       style={{ transform: CSS.Translate.toString(transform), transition }}
-      className={`relative flex max-h-full w-[82vw] max-w-72 shrink-0 snap-center flex-col border-t-2 border-ink sm:w-72 sm:snap-align-none ${isDragging ? "z-10 bg-paper opacity-70" : ""}`}
+      className={`list relative flex max-h-full w-[82vw] max-w-72 shrink-0 snap-center flex-col sm:w-72 sm:snap-align-none ${isDragging ? "z-10 rounded-control bg-paper opacity-80" : ""}`}
     >
       {trace && (
         <span
@@ -76,15 +76,15 @@ export function ListColumn({
           data-look={trace.look}
           title={trace.person.name}
           style={{ background: trace.color }}
-          className="trace absolute inset-x-0 -top-[3px] h-1"
+          className="trace absolute inset-x-3 top-0 h-1 rounded-full ring-2 ring-white"
         />
       )}
       <div
         {...listeners}
-        className={`flex items-center gap-1 py-2 ${canEdit ? "cursor-grab select-none" : ""}`}
+        className={`flex items-center py-1.5 pl-3 ${canEdit ? "cursor-grab select-none" : ""}`}
       >
         {!canEdit ? (
-          <h2 className="flex min-h-9 min-w-0 flex-1 items-center gap-2 font-semibold tracking-[-0.01em]">
+          <h2 className="flex min-h-9 min-w-0 flex-1 items-center gap-2 font-semibold">
             <ListName list={list} />
           </h2>
         ) : renaming ? (
@@ -107,7 +107,7 @@ export function ListColumn({
             }}
             onMouseDown={stop}
             onTouchStart={stop}
-            className="h-9 min-w-0 flex-1 rounded-[3px] border border-line bg-white px-2 text-base font-semibold"
+            className="on-tone -ml-2 h-9 min-w-0 flex-1 rounded-lg px-2 text-base font-semibold"
           />
         ) : (
           <h2 className="min-w-0 flex-1">
@@ -116,14 +116,14 @@ export function ListColumn({
               autoFocus={refocus}
               title="Rename list"
               onClick={() => setRenaming(true)}
-              className="flex min-h-9 w-full cursor-[inherit] items-center gap-2 rounded-[3px] text-left font-semibold tracking-[-0.01em]"
+              className="flex min-h-9 w-full cursor-[inherit] items-center gap-2 rounded-lg text-left font-semibold"
             >
               <ListName list={list} />
             </button>
           </h2>
         )}
         {canEdit && (
-          <>
+          <div className="list-tools flex shrink-0">
             <button
               type="button"
               ref={setActivatorNodeRef}
@@ -152,13 +152,13 @@ export function ListColumn({
                 <path d="M1 1l10 10M11 1L1 11" />
               </svg>
             </button>
-          </>
+          </div>
         )}
       </div>
 
       <SortableContext items={list.cards.map((card) => card.id)} strategy={verticalListSortingStrategy}>
-        {/* The padding leaves room for focus outlines, which scrolling would cut off. */}
-        <ul className="-mx-1 min-h-3 space-y-2 overflow-y-auto p-1">
+        {/* The padding leaves room for focus outlines and people's initials, which scrolling would cut off. */}
+        <ul className="-mx-1.5 min-h-3 space-y-2 overflow-y-auto p-1.5">
           {list.cards.map((card) => (
             <CardItem
               key={card.id}
@@ -173,7 +173,7 @@ export function ListColumn({
       </SortableContext>
 
       {canEdit && (
-        <div className="shrink-0 pt-1 pb-1">
+        <div className="shrink-0 pt-0.5 pb-1">
           <InlineForm
             label="Add card"
             placeholder="What needs doing?"

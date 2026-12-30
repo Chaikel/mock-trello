@@ -1,22 +1,90 @@
 @import "tailwindcss";
 
 @theme {
-  --color-paper: #f7f7f4;
-  --color-ink: #11110f;
-  --color-muted: #62625c;
-  --color-line: #85857d;
-  --color-hairline: #dcdcd5;
-  --color-accent: #1740d6;
-  --color-accent-dark: #0f2da0;
-  --color-danger: #b3201a;
-  /* From the desk illustration. */
-  --color-sun: #ffc629;
-  --color-coral: #ff6a4d;
-  --color-sky: #a9bdff;
+  --color-paper: #ffffff;
+  --color-ink: #1c1d20;
+  --color-muted: #62656b;
+  --color-line: #878b92;
+  --color-hairline: #e6e7ea;
+  --color-fill: #f1f2f4;
+  --color-accent: #2f4bc0;
+  --color-danger: #b8281f;
+  --radius-control: 10px;
+  --radius-panel: 20px;
+  --shadow-float: 0 1px 2px rgb(20 22 28 / 0.08), 0 16px 40px -8px rgb(20 22 28 / 0.24);
 }
 
 @theme inline {
-  --font-sans: var(--font-geist-sans);
+  --font-sans: var(--font-schibsted);
+}
+
+/*
+ * A board is one flat color. A tone swaps what "paper" and "ink" mean, so everything
+ * placed on it, buttons included, is drawn in that color's own light and dark.
+ */
+@layer components {
+.tone {
+  background: var(--color-paper);
+  color: var(--color-ink);
+  --focus: var(--color-ink);
+}
+
+.tone-yellow {
+  --color-paper: #f5d565;
+  --color-ink: #352800;
+  --color-muted: #665213;
+}
+
+.tone-coral {
+  --color-paper: #f3a48c;
+  --color-ink: #3d0f05;
+  --color-muted: #692c1c;
+}
+
+.tone-sky {
+  --color-paper: #b9d3ea;
+  --color-ink: #0e2a43;
+  --color-muted: #36536d;
+}
+
+.tone-cobalt {
+  --color-paper: #3350c4;
+  --color-ink: #ffffff;
+  --color-muted: #d3daf8;
+}
+
+.tone-ink {
+  --color-paper: #26282c;
+  --color-ink: #ffffff;
+  --color-muted: #b9bcc3;
+}
+
+/* The color drains out of the board while there's no connection. */
+.tone-offline {
+  --color-paper: #dcdde0;
+  --color-ink: #1c1d20;
+  --color-muted: #505359;
+}
+
+/* White things on a tone go back to the usual colors. */
+.surface,
+.on-tone {
+  --color-paper: #ffffff;
+  --color-ink: #1c1d20;
+  --color-muted: #62656b;
+  background: var(--color-paper);
+  color: var(--color-ink);
+}
+
+}
+
+/* Things marked on-tone keep the tone's focus ring, which is drawn outside them. */
+.surface {
+  --focus: var(--color-accent);
+}
+
+:root {
+  --focus: var(--color-accent);
 }
 
 body {
@@ -25,18 +93,36 @@ body {
 }
 
 :focus-visible {
-  outline: 2px solid var(--color-accent);
+  outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
 
+/* On a field the ring replaces the border. On a tone it has to stay outside to be seen. */
+:is(input, textarea, select):not(.on-tone):focus-visible {
+  outline-offset: -1px;
+}
+
 dialog[open] {
-  animation: dialog-in 160ms ease-out;
+  animation: dialog-in 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
 @keyframes dialog-in {
   from {
     opacity: 0;
-    transform: translateY(8px);
+    transform: translateY(6px);
+  }
+}
+
+/* With a mouse, a list's controls appear when you reach for them. */
+@media (hover: hover) and (pointer: fine) {
+  .list-tools {
+    opacity: 0;
+    transition: opacity 120ms;
+  }
+
+  .list:hover .list-tools,
+  .list:focus-within .list-tools {
+    opacity: 1;
   }
 }
 
@@ -61,7 +147,7 @@ dialog[open] {
 
 .trace-edge {
   background: var(--person);
-  border-radius: 3px 0 0 3px;
+  border-radius: 3px;
 }
 
 .mark-in {

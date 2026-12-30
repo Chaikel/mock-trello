@@ -40,12 +40,12 @@ export function LoginForm() {
       <Button type="submit" disabled={pending}>
         {pending ? "Logging in…" : "Log in"}
       </Button>
-      <p className="text-center text-sm">
+      <p className="text-sm">
         <Link href="/forgot-password" className={textLink}>
           Forgot password?
         </Link>
       </p>
-      <p className="text-center text-sm">
+      <p className="text-sm">
         New here?{" "}
         <Link href="/signup" className={textLink}>
           Sign up

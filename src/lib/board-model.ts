@@ -3,12 +3,13 @@
 export const BOARD_COLORS = ["yellow", "coral", "sky", "cobalt", "ink"] as const;
 export type BoardColor = (typeof BOARD_COLORS)[number];
 
+/** Tones, from globals.css. They set the background, and the text to go on it. */
 export const COLOR_CLASS: Record<BoardColor, string> = {
-  yellow: "bg-sun",
-  coral: "bg-coral",
-  sky: "bg-sky",
-  cobalt: "bg-accent",
-  ink: "bg-ink",
+  yellow: "tone tone-yellow",
+  coral: "tone tone-coral",
+  sky: "tone tone-sky",
+  cobalt: "tone tone-cobalt",
+  ink: "tone tone-ink",
 };
 
 export const MAX_NAME = 80;

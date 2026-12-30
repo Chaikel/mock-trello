@@ -51,7 +51,7 @@ export function ForgotPasswordForm() {
           </Button>
         </form>
       )}
-      <p className="text-center text-sm">
+      <p className="text-sm">
         <Link href="/login" className={textLink}>
           Back to log in
         </Link>

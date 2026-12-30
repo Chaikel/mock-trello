@@ -1,24 +1,24 @@
 import type { ReactNode } from "react";
-import { DeskIllustration } from "@/components/desk-illustration";
 import { LogoMark } from "@/components/logo";
-import { Screen } from "@/components/ui";
 import { APP_NAME } from "@/lib/brand";
 
-// Picture and name beside the form; on small screens they become a band on top.
+// The logo at full size: three lists hanging from the top of the page. The form is in the
+// longest one. On small screens it's the only one there's room for.
 export function AuthScreen({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <div className="flex min-h-dvh flex-col lg:grid lg:grid-cols-2">
-      <header className="flex items-center justify-between gap-6 bg-accent px-6 py-5 text-white lg:sticky lg:top-0 lg:h-dvh lg:flex-col lg:items-stretch lg:justify-start lg:gap-10 lg:p-12">
-        <p className="flex items-center gap-3 text-2xl font-medium tracking-[-0.03em] lg:gap-5 lg:text-5xl">
-          <LogoMark className="size-6 lg:size-11" />
+    <div className="tone tone-yellow grid min-h-dvh gap-6 px-4 pb-8 sm:px-10 md:grid-cols-[minmax(0,27rem)_1fr] lg:grid-cols-[27rem_1fr_1fr] lg:gap-8 lg:pb-[12vh]">
+      <main className="surface mx-auto flex w-full max-w-md flex-col self-start md:self-stretch rounded-b-panel px-6 pt-8 pb-10 sm:px-10 sm:pt-10">
+        <p className="flex items-center gap-2.5 text-lg font-semibold tracking-[-0.02em]">
+          <LogoMark className="size-4.5" />
           {APP_NAME}
         </p>
-        <DeskIllustration crop="top-row" className="h-14 lg:hidden" />
-        <DeskIllustration className="hidden min-h-0 w-full flex-1 lg:block" />
-      </header>
-      <Screen title={title} className="flex-1">
+        <h1 className="mt-14 mb-8 text-3xl font-semibold tracking-[-0.025em] text-balance md:mt-auto md:pt-16">
+          {title}
+        </h1>
         {children}
-      </Screen>
+      </main>
+      <div aria-hidden="true" className="hidden h-[57vh] rounded-b-panel bg-white/60 md:block" />
+      <div aria-hidden="true" className="hidden h-[31vh] rounded-b-panel bg-white/60 lg:block" />
     </div>
   );
 }

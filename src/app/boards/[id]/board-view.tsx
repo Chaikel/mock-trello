@@ -183,19 +183,15 @@ export function BoardView({ board: fromServer, sharing, unread }: Props) {
   return (
     <PeopleContext value={sharing.people}>
       <LiveContext value={marks}>
-        <div className="flex h-dvh flex-col">
-          {/* The color drains out of the bar while there's no connection. */}
-          <div className={`h-2 shrink-0 py-[2px] ${COLOR_CLASS[board.color]}`}>
-            <div
-              className={`h-full origin-right bg-paper transition-transform duration-700 ease-out ${live.offline ? "" : "scale-x-0"}`}
-            />
-          </div>
-          <header className="shrink-0 px-5 pt-5 pb-4 sm:px-10 sm:pt-6 sm:pb-6">
+        <div
+          className={`flex h-dvh flex-col transition-colors duration-700 ${COLOR_CLASS[board.color]} ${live.offline ? "tone-offline" : ""}`}
+        >
+          <header className="shrink-0 px-5 pt-4 pb-4 sm:px-10 sm:pt-5 sm:pb-5">
             <div className="flex h-10 items-center justify-between">
-              <div className="flex items-center gap-6">
-                <Logo />
-                <Link href="/" className="rounded-[3px] text-sm font-medium text-muted hover:text-ink">
-                  ← Boards
+              <div className="flex items-center gap-5">
+                <Logo compact />
+                <Link href="/" className="rounded-md text-sm font-medium text-muted hover:text-ink">
+                  Boards
                 </Link>
               </div>
               <div className="flex items-center gap-1">
@@ -214,26 +210,28 @@ export function BoardView({ board: fromServer, sharing, unread }: Props) {
                 />
               </div>
             </div>
-            <h1 className="mt-4 line-clamp-2 text-4xl font-bold tracking-[-0.045em] break-words sm:text-6xl sm:leading-[1.05]">
-              {board.title}
-            </h1>
-            <div className="mt-2 flex h-7 items-center gap-3 text-sm text-muted sm:mt-3">
-              <PeopleHere />
-              <p role="status">
-                {live.offline
-                  ? "Reconnecting…"
-                  : live.missed > 0 &&
-                    `${live.missed} ${live.missed === 1 ? "change" : "changes"} while you were away`}
-              </p>
-              <p role="status" className="sr-only">
-                {live.announcement}
-              </p>
+            <div className="mt-5 sm:mt-7 sm:flex sm:items-center sm:gap-5">
+              <h1 className="line-clamp-2 min-w-0 text-2xl leading-tight font-semibold tracking-[-0.025em] break-words sm:text-3xl">
+                {board.title}
+              </h1>
+              <div className="mt-2 flex h-7 shrink-0 items-center gap-3 text-sm text-muted sm:mt-0">
+                <PeopleHere />
+                <p role="status">
+                  {live.offline
+                    ? "Reconnecting…"
+                    : live.missed > 0 &&
+                      `${live.missed} ${live.missed === 1 ? "change" : "changes"} while you were away`}
+                </p>
+                <p role="status" className="sr-only">
+                  {live.announcement}
+                </p>
+              </div>
             </div>
           </header>
 
           <main
             ref={main}
-            className={`min-h-0 flex-1 overflow-x-auto px-5 pb-6 sm:px-10 ${dragging ? "" : "snap-x snap-mandatory sm:snap-none"}`}
+            className={`min-h-0 flex-1 overflow-x-auto px-5 pt-1 pb-6 sm:px-10 ${dragging ? "" : "snap-x snap-mandatory sm:snap-none"}`}
           >
             <DndContext
               id={`board-${board.id}`}
@@ -258,7 +256,7 @@ export function BoardView({ board: fromServer, sharing, unread }: Props) {
                 items={lists.map((list) => list.id)}
                 strategy={horizontalListSortingStrategy}
               >
-                <ul className="flex h-full w-max items-start gap-6">
+                <ul className="flex h-full w-max items-start gap-5">
                   {lists.map((list) => (
                     <ListColumn
                       key={list.id}
@@ -280,7 +278,7 @@ export function BoardView({ board: fromServer, sharing, unread }: Props) {
                     />
                   ))}
                   {canEdit && (
-                    <li className="w-[82vw] max-w-72 shrink-0 snap-center border-t-2 border-hairline pt-2 sm:w-72">
+                    <li className="w-[82vw] max-w-72 shrink-0 snap-center pt-1 sm:w-72">
                       <InlineForm
                         label="Add list"
                         placeholder="List name"
@@ -299,9 +297,9 @@ export function BoardView({ board: fromServer, sharing, unread }: Props) {
 
           <div role="alert">
             {error && (
-              <div className="fixed inset-x-4 bottom-4 z-20 mx-auto flex max-w-lg items-center justify-between gap-4 rounded-[3px] bg-ink py-2 pr-2 pl-4 text-sm text-white">
+              <div className="fixed inset-x-4 bottom-4 z-20 mx-auto flex max-w-lg items-center justify-between gap-4 surface rounded-control py-2 pr-2 pl-4 text-sm font-medium shadow-float">
                 <p>{error}</p>
-                <SmallButton look="quiet" className="text-white hover:bg-white/15" onClick={clearError}>
+                <SmallButton look="quiet" onClick={clearError}>
                   Dismiss
                 </SmallButton>
               </div>

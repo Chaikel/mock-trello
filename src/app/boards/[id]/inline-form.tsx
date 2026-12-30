@@ -39,7 +39,7 @@ export function InlineForm({ label, placeholder, maxLength, onAdd }: Props) {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="-ml-3 h-11 w-[calc(100%+0.75rem)] rounded-[3px] px-3 text-left text-sm font-medium text-muted transition-colors hover:bg-ink/6 hover:text-ink"
+        className="h-10 w-full rounded-control px-3 text-left text-sm font-medium text-muted transition-colors hover:bg-ink/8 hover:text-ink"
       >
         + {label}
       </button>
@@ -76,7 +76,7 @@ export function InlineForm({ label, placeholder, maxLength, onAdd }: Props) {
             add();
           }
         }}
-        className="block w-full resize-none rounded-[3px] border border-line bg-white p-3 text-base sm:text-sm"
+        className="on-tone block w-full resize-none rounded-control p-3 text-base leading-snug placeholder:text-muted sm:text-[0.9375rem]"
       />
       <div className="mt-2 flex gap-1">
         <SmallButton type="submit">{label}</SmallButton>

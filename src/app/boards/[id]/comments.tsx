@@ -46,7 +46,7 @@ export function Comments({ boardId, cardId, role, changes }: Props) {
   }, [boardId, cardId, run, changes]);
 
   return (
-    <section aria-labelledby={headingId} className="mt-8 border-t border-ink pt-5">
+    <section aria-labelledby={headingId} className="mt-8 border-t border-hairline pt-6">
       <h3 id={headingId} className="text-sm font-medium">
         Comments
         {comments && comments.length > 0 && (
@@ -57,7 +57,7 @@ export function Comments({ boardId, cardId, role, changes }: Props) {
       {!comments && !loadError && <p className="mt-3 text-sm text-muted">Loading…</p>}
       {comments?.length === 0 && <p className="mt-3 text-sm text-muted">No comments yet.</p>}
       {comments && comments.length > 0 && (
-        <ul className="mt-2 divide-y divide-hairline">
+        <ul className="mt-2">
           {comments.map((comment) => (
             <CommentRow
               key={comment.id}
@@ -111,7 +111,7 @@ function timeLabel(iso: string) {
 }
 
 const textButton =
-  "rounded-[3px] py-1 font-medium text-muted underline-offset-4 hover:text-ink hover:underline";
+  "rounded-md py-1 font-medium text-muted underline-offset-4 hover:text-ink hover:underline";
 
 type RowProps = {
   comment: Comment;
@@ -126,7 +126,7 @@ function CommentRow({ comment, canEdit, canDelete, onSave, onDelete }: RowProps)
   const { author, isYours, text, createdAt, edited } = comment;
 
   return (
-    <li className="flex gap-3 py-4">
+    <li className="flex gap-3 py-3">
       <Initial name={author} size="medium" />
       <div className="min-w-0 flex-1 text-sm">
         <p className="flex min-h-7 flex-wrap items-center gap-x-2">
@@ -219,7 +219,7 @@ function CommentForm({ label, submitLabel, text = "", onSave, onCancel }: FormPr
             event.currentTarget.form?.requestSubmit();
           }
         }}
-        className="block field-sizing-content max-h-60 min-h-18 w-full resize-none rounded-[3px] border border-line bg-white p-3 text-base hover:border-ink sm:text-sm"
+        className="block field-sizing-content max-h-60 min-h-18 w-full resize-none rounded-control border border-line bg-white p-3 text-base transition-colors hover:border-ink sm:text-sm"
       />
       <FormError message={error} />
       <div className="mt-2 flex justify-end gap-2">

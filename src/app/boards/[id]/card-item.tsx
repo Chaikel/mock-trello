@@ -7,7 +7,7 @@ import { CardMarks } from "./live-marks";
 import { Initial, useAssignees } from "./people";
 import { useToday } from "./use-browser";
 
-const face = "rounded-[3px] border bg-white p-3 text-left text-sm leading-snug";
+const face = "on-tone rounded-control p-3 text-left text-[0.9375rem] leading-snug";
 
 const MAX_INITIALS = 3;
 
@@ -18,7 +18,7 @@ export function CardFace({ card }: { card: Card }) {
       {/* The padding keeps clear of the initial that can appear in the corner. */}
       <p className="pr-2 break-words whitespace-pre-wrap">{card.title}</p>
       {(card.dueDate || card.description || card.commentCount > 0 || assignees.length > 0) && (
-        <div className="mt-2.5 flex min-h-5 items-center gap-2.5 text-xs text-muted">
+        <div className="mt-2.5 flex min-h-6 items-center gap-2.5 text-xs text-muted">
           {card.dueDate && <DueDate date={card.dueDate} />}
           {card.description && (
             <svg viewBox="0 0 14 10" className="w-3.5" role="img" aria-label="Has a description">
@@ -36,7 +36,7 @@ export function CardFace({ card }: { card: Card }) {
           )}
           {assignees.length > 0 && (
             <span
-              className="ml-auto flex items-center gap-0.5"
+              className="ml-auto flex items-center gap-1"
               title={assignees.map((person) => person.name).join(", ")}
             >
               <span className="sr-only">
@@ -95,7 +95,7 @@ export function CardItem({ card, listId, canEdit, disabled, onOpen }: Props) {
         <button
           type="button"
           onClick={onOpen}
-          className={`${face} relative block w-full border-hairline hover:border-ink`}
+          className={`${face} card relative block w-full`}
         >
           <CardFace card={card} />
           <CardMarks cardId={card.id} />
@@ -123,7 +123,7 @@ export function CardItem({ card, listId, canEdit, disabled, onOpen }: Props) {
           }
         }}
         style={{ transform: CSS.Translate.toString(transform), transition }}
-        className={`${face} relative cursor-pointer select-none hover:border-ink ${isDragging ? "border-dashed border-line opacity-40" : "border-hairline"}`}
+        className={`${face} card relative cursor-pointer select-none ${isDragging ? "opacity-35" : ""}`}
       >
         <CardFace card={card} />
         <CardMarks cardId={card.id} />
@@ -135,7 +135,7 @@ export function CardItem({ card, listId, canEdit, disabled, onOpen }: Props) {
 /** The copy that follows the pointer. */
 export function DraggedCard({ card }: { card: Card }) {
   return (
-    <div className={`${face} rotate-2 cursor-grabbing border-ink shadow-[4px_4px_0_var(--color-ink)]`}>
+    <div className={`${face} rotate-[1.5deg] cursor-grabbing shadow-float`}>
       <CardFace card={card} />
     </div>
   );

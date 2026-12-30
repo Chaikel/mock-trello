@@ -17,7 +17,7 @@ export function BoardFields({ title, color = BOARD_COLORS[0] }: Props) {
       />
       <fieldset>
         <legend className="mb-2 text-sm font-medium">Color</legend>
-        <div className="flex gap-3">
+        <div className="flex gap-4">
           {BOARD_COLORS.map((option) => (
             <label key={option} className="cursor-pointer">
               <input
@@ -28,7 +28,7 @@ export function BoardFields({ title, color = BOARD_COLORS[0] }: Props) {
                 className="peer sr-only"
               />
               <span
-                className={`block size-11 rounded-[3px] outline-offset-3 peer-checked:outline-2 peer-checked:outline-ink peer-focus-visible:outline-3 peer-focus-visible:outline-accent ${COLOR_CLASS[option]}`}
+                className={`block size-10 rounded-full ring-offset-3 ring-offset-white peer-checked:ring-2 peer-checked:ring-[#1c1d20] peer-focus-visible:ring-3 peer-focus-visible:ring-accent ${COLOR_CLASS[option]}`}
               />
               <span className="sr-only">{option}</span>
             </label>
