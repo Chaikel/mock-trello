@@ -44,9 +44,9 @@ export function Dialog({ title, onClose, canClose, children }: DialogProps) {
         // The event arrives late, so check the dialog wasn't reopened meanwhile.
         if (!event.currentTarget.open) onClose();
       }}
-      className="m-auto w-[calc(100%-2rem)] max-w-lg rounded-[3px] border border-ink bg-paper p-6 text-ink backdrop:bg-ink/40 sm:p-8"
+      className="surface m-auto w-[calc(100%-2rem)] max-w-lg rounded-panel p-6 shadow-float backdrop:bg-black/35 sm:p-8"
     >
-      <h2 id={titleId} className="mb-6 text-3xl font-bold tracking-[-0.04em] text-balance">
+      <h2 id={titleId} className="mb-6 text-2xl font-semibold tracking-[-0.02em] text-balance [overflow-wrap:anywhere]">
         {title}
       </h2>
       {children}

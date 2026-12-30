@@ -39,8 +39,8 @@ export default async function HomePage() {
       </header>
 
       <main>
-        <div className="mt-10 mb-10 flex flex-wrap items-end justify-between gap-6 sm:mt-16">
-          <h1 className="text-6xl font-bold tracking-[-0.05em] sm:text-8xl">Boards</h1>
+        <div className="mt-8 mb-8 flex flex-wrap items-center justify-between gap-4 sm:mt-12">
+          <h1 className="text-3xl font-semibold tracking-[-0.025em] sm:text-4xl">Boards</h1>
           <NewBoard />
         </div>
 
@@ -48,28 +48,30 @@ export default async function HomePage() {
 
         {boards.length === 0 ? (
           invitations.length === 0 && (
-            <p className="border-t border-ink pt-6 text-muted">
+            <p className="max-w-sm leading-relaxed text-muted">
               You don&apos;t have any boards yet. Create one to start adding tasks.
             </p>
           )
         ) : (
-          <ul className="grid gap-x-6 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">
+          <ul className="grid gap-4 sm:grid-cols-2 sm:gap-5 lg:grid-cols-3">
             {boards.map((board) => {
               const total = board.cardCounts.reduce((sum, count) => sum + count, 0);
               return (
                 <li key={board.id} className="min-w-0">
-                  <Link href={`/boards/${board.id}`} className="group block rounded-[3px]">
-                    <BoardMap color={COLOR_CLASS[board.color]} cardCounts={board.cardCounts} />
-                    <h2 className="mt-4 text-xl font-semibold tracking-[-0.02em] break-words underline-offset-4 group-hover:underline">
-                      {board.title}
-                    </h2>
-                    <p className="mt-1 text-sm text-muted">
-                      {total} {total === 1 ? "card" : "cards"}
-                      {board.shared && <> · {ROLE_NAME[board.shared.role]}</>}
-                    </p>
-                    {board.shared && (
-                      <p className="truncate text-sm text-muted">Shared by {board.shared.owner}</p>
-                    )}
+                  <Link href={`/boards/${board.id}`} className="group block rounded-panel">
+                    <div
+                      className={`flex h-64 flex-col overflow-hidden rounded-panel px-5 pt-5 ${COLOR_CLASS[board.color]}`}
+                    >
+                      <h2 className="line-clamp-2 shrink-0 text-xl leading-snug font-semibold tracking-[-0.015em] break-words">
+                        {board.title}
+                      </h2>
+                      <p className="mt-1 shrink-0 truncate text-sm text-muted">
+                        {total} {total === 1 ? "card" : "cards"}
+                        {board.shared &&
+                          `, ${ROLE_NAME[board.shared.role].toLowerCase()}, shared by ${board.shared.owner}`}
+                      </p>
+                      <BoardMap cardCounts={board.cardCounts} />
+                    </div>
                   </Link>
                 </li>
               );
@@ -81,22 +83,22 @@ export default async function HomePage() {
   );
 }
 
-// A small map of the board: one column per list, one block per card.
-function BoardMap({ color, cardCounts }: { color: string; cardCounts: number[] }) {
+// A small map of the board: one column per list, one block per card. It runs off the bottom.
+function BoardMap({ cardCounts }: { cardCounts: number[] }) {
   return (
     <div
       aria-hidden="true"
-      className={`flex aspect-[16/10] gap-2 overflow-hidden rounded-[3px] p-5 ${color}`}
+      className="mt-6 flex min-h-0 flex-1 gap-2"
     >
       {cardCounts.slice(0, 6).map((count, column) => (
         <div
           key={column}
-          className="max-w-20 flex-1 space-y-2 transition-transform duration-300 ease-out group-hover:-translate-y-1"
+          className="max-w-20 flex-1 space-y-1.5 transition-transform duration-300 ease-out group-hover:-translate-y-1"
           style={{ transitionDelay: `${column * 30}ms` }}
         >
-          <div className="h-1 rounded-full bg-paper" />
+          <div className="mb-2.5 h-1 w-3/5 rounded-full bg-ink/45" />
           {Array.from({ length: Math.min(count, 7) }, (_, card) => (
-            <div key={card} className="h-5 rounded-[2px] bg-paper" />
+            <div key={card} className="h-6 rounded-[5px] bg-white" />
           ))}
         </div>
       ))}

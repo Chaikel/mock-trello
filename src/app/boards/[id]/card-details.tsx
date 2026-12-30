@@ -16,7 +16,7 @@ type Props = {
 
 export function DeletedNote({ children }: { children?: ReactNode }) {
   return (
-    <p role="status" className="border-l-[3px] border-danger py-1 pl-3 text-sm">
+    <p role="status" className="rounded-control bg-danger/8 px-4 py-3 text-sm">
       This card was deleted. {children}
     </p>
   );

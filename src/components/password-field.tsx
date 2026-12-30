@@ -19,7 +19,7 @@ export function PasswordField(props: PasswordFieldProps) {
           type="button"
           aria-label={visible ? "Hide password" : "Show password"}
           onClick={() => setVisible(!visible)}
-          className="absolute inset-y-0 right-0 w-16 rounded-[3px] text-sm font-medium hover:text-accent"
+          className="absolute inset-y-0 right-0 w-16 rounded-control text-sm font-medium text-muted hover:text-ink"
         >
           {visible ? "Hide" : "Show"}
         </button>

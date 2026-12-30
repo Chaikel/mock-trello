@@ -46,7 +46,7 @@ function Tab({ name, color, className = "" }: TabProps) {
     <span
       aria-hidden="true"
       style={{ background: color }}
-      className={`grid size-4.5 place-items-center text-[0.625rem] font-semibold text-white uppercase ${className}`}
+      className={`grid size-5 place-items-center rounded-full text-[0.625rem] ring-2 ring-white font-semibold text-white uppercase ${className}`}
     >
       {name.charAt(0)}
     </span>
@@ -65,14 +65,14 @@ export function CardMarks({ cardId }: { cardId: string }) {
           key={trace.key}
           data-look={trace.look}
           style={{ "--person": trace.color } as CSSProperties}
-          className="trace pointer-events-none absolute -inset-px"
+          className="trace pointer-events-none absolute inset-0"
         >
-          <span aria-hidden="true" className="trace-edge absolute inset-y-0 left-0 w-[3px]" />
+          <span aria-hidden="true" className="trace-edge absolute inset-y-2.5 left-1 w-[3px]" />
           {!openedBy.some((person) => person.id === trace.person.id) && (
             <Tab
               name={trace.person.name}
               color={trace.color}
-              className="absolute top-0 right-0 rounded-tr-[3px]"
+              className="absolute -top-1 -right-1"
             />
           )}
         </span>
@@ -80,10 +80,10 @@ export function CardMarks({ cardId }: { cardId: string }) {
       {openedBy.length > 0 && (
         <span
           title={`Open now: ${names}`}
-          className="mark-in pointer-events-none absolute -inset-px rounded-[3px] border-[1.5px]"
+          className="mark-in pointer-events-none absolute inset-0 rounded-control border-2"
           style={{ borderColor: openedBy[0].color }}
         >
-          <span className="absolute -top-px -right-px flex overflow-hidden rounded-tr-[3px]">
+          <span className="absolute -top-1.5 -right-1.5 flex gap-1">
             {openedBy.slice(0, MAX_SHOWN).map((person) => (
               <Tab key={person.id} name={person.name} color={person.color} />
             ))}
@@ -103,14 +103,14 @@ export function PeopleHere() {
   if (!here.length) return null;
   const names = here.map((person) => person.name).join(", ");
   return (
-    <div className="flex items-center gap-1" title={`Here now: ${names}`}>
+    <div className="flex items-center gap-1.5" title={`Here now: ${names}`}>
       <span className="sr-only">Here now: {names}</span>
       {here.slice(0, MAX_SHOWN).map((person) => (
         <span
           key={person.id}
           aria-hidden="true"
           style={{ background: personColor(people, person.id) }}
-          className="mark-in grid size-7 shrink-0 place-items-center rounded-[3px] text-xs font-semibold text-white uppercase"
+          className="mark-in grid size-7 shrink-0 place-items-center rounded-full text-xs font-semibold text-white uppercase ring-2 ring-white"
         >
           {person.name.charAt(0)}
         </span>

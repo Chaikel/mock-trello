@@ -8,9 +8,9 @@ type ScreenProps = { title: string; children: ReactNode; className?: string };
 export function Screen({ title, children, className = "min-h-dvh" }: ScreenProps) {
   return (
     <main
-      className={`mx-auto flex w-full max-w-[25rem] flex-col justify-center px-6 py-10 lg:py-16 ${className}`}
+      className={`mx-auto flex w-full max-w-md flex-col justify-center px-6 py-10 ${className}`}
     >
-      <h1 className="mb-8 text-5xl lg:mb-10 font-bold tracking-[-0.045em] text-balance">{title}</h1>
+      <h1 className="mb-8 text-3xl font-semibold tracking-[-0.025em] text-balance">{title}</h1>
       {children}
     </main>
   );
@@ -30,7 +30,7 @@ export function Field({ label, name, hint, action, ...input }: FieldProps) {
           name={name}
           required
           aria-describedby={hint ? `${name}-hint` : undefined}
-          className={`h-12 w-full rounded-[3px] border border-line bg-white pl-3.5 text-base hover:border-ink ${action ? "pr-16" : "pr-3.5"}`}
+          className={`h-12 w-full rounded-control border border-line bg-white pl-3.5 text-base transition-colors hover:border-ink ${action ? "pr-16" : "pr-3.5"}`}
           {...input}
         />
         {action}
@@ -47,7 +47,7 @@ export function Field({ label, name, hint, action, ...input }: FieldProps) {
 export function Button({ className = "", ...props }: ComponentProps<"button">) {
   return (
     <button
-      className={`h-12 w-full rounded-[3px] bg-accent px-4 text-base font-semibold text-white transition-colors hover:bg-accent-dark disabled:cursor-wait disabled:opacity-60 ${className}`}
+      className={`h-12 w-full rounded-control bg-ink px-4 text-base font-semibold text-paper transition-colors hover:bg-ink/85 disabled:cursor-wait disabled:opacity-60 ${className}`}
       {...props}
     />
   );
@@ -62,8 +62,8 @@ export function FormError({ message }: { message: ReactNode }) {
 }
 
 const smallButtonStyles = {
-  primary: "bg-accent text-white hover:bg-accent-dark",
-  danger: "bg-danger text-white hover:bg-ink",
+  primary: "bg-ink text-paper hover:bg-ink/85",
+  danger: "bg-danger text-white hover:bg-danger/85",
   quiet: "text-ink hover:bg-ink/8",
   quietDanger: "text-danger hover:bg-danger/8",
 };
@@ -74,7 +74,7 @@ export function SmallButton({ look = "primary", className = "", ...props }: Smal
   return (
     <button
       type="button"
-      className={`h-10 shrink-0 rounded-[3px] px-4 text-sm font-semibold transition-colors disabled:cursor-wait disabled:opacity-60 ${smallButtonStyles[look]} ${className}`}
+      className={`h-10 shrink-0 rounded-control px-4 text-sm font-semibold transition-colors disabled:cursor-wait disabled:opacity-60 ${smallButtonStyles[look]} ${className}`}
       {...props}
     />
   );

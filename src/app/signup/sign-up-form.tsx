@@ -66,7 +66,7 @@ export function SignUpForm() {
       <Button type="submit" disabled={pending}>
         {pending ? "Signing up…" : "Sign up"}
       </Button>
-      <p className="text-center text-sm">
+      <p className="text-sm">
         Already have an account?{" "}
         <Link href="/login" className={textLink}>
           Log in

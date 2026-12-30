@@ -27,7 +27,7 @@ export function LogOutButton() {
   return (
     <div className="flex items-center gap-3">
       <FormError message={error} />
-      <SmallButton look="quiet" onClick={logOut} disabled={pending}>
+      <SmallButton look="quiet" className="-mr-4" onClick={logOut} disabled={pending}>
         {pending ? "Logging out…" : "Log out"}
       </SmallButton>
     </div>

@@ -87,7 +87,7 @@ export function CardDialog({
     const draft = drafts[name];
     if (isDeleted || !draft || draft.from === current(name) || !isEdited(name)) return null;
     return (
-      <div role="status" className="mt-2 border-l-[3px] border-accent py-1 pl-3 text-sm">
+      <div role="status" className="mt-2 rounded-control bg-fill px-4 pt-3 pb-1.5 text-sm">
         <p>
           {editor} {current(name) ? `changed the ${label} to:` : `cleared the ${label}.`}
         </p>
@@ -147,7 +147,7 @@ export function CardDialog({
               onChange={(event) => type("description", event.target.value)}
               readOnly={isDeleted}
               maxLength={MAX_DESCRIPTION}
-              className="block w-full resize-y rounded-[3px] border border-line bg-white p-3.5 text-base hover:border-ink"
+              className="block w-full resize-y rounded-control border border-line bg-white p-3.5 text-base transition-colors hover:border-ink"
             />
             {conflict("description", "description")}
           </div>

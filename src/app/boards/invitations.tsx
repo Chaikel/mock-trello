@@ -14,10 +14,10 @@ export function Invitations({ invitations }: { invitations: Invitation[] }) {
     <>
       {invitations.length > 0 && (
         <section aria-labelledby="invitations" className="mb-14">
-          <h2 id="invitations" className="mb-3 text-sm font-medium">
+          <h2 id="invitations" className="mb-3 font-semibold">
             Invitations
           </h2>
-          <ul className="divide-y divide-hairline border-t border-b border-t-ink border-b-hairline">
+          <ul className="space-y-2">
             {invitations.map((invitation) => (
               <InvitationRow key={invitation.id} invitation={invitation} onAnswer={setResult} />
             ))}
@@ -49,10 +49,10 @@ function InvitationRow({ invitation, onAnswer }: RowProps) {
   }
 
   return (
-    <li className="flex flex-wrap items-center gap-x-5 gap-y-4 py-5">
-      <div aria-hidden="true" className={`size-11 shrink-0 rounded-[3px] ${COLOR_CLASS[board.color]}`} />
+    <li className="flex flex-wrap items-center gap-x-4 gap-y-4 rounded-panel bg-fill p-5">
+      <div aria-hidden="true" className={`size-10 shrink-0 rounded-control ${COLOR_CLASS[board.color]}`} />
       <div className="min-w-0 flex-1 basis-56">
-        <h3 className="text-xl font-semibold tracking-[-0.02em] break-words">{board.title}</h3>
+        <h3 className="text-lg font-semibold tracking-[-0.01em] break-words">{board.title}</h3>
         <p className="mt-0.5 text-sm break-words text-muted">
           {from} invited you as {role === "editor" ? "an editor" : "a viewer"}
         </p>

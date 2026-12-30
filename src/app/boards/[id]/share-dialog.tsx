@@ -42,7 +42,7 @@ export function ShareButton({ board, sharing }: Props) {
           {isOwner && <InviteForm boardId={board.id} />}
           <ul
             aria-label="People on this board"
-            className="divide-y divide-hairline border-t border-b border-t-ink border-b-hairline"
+            className="divide-y divide-hairline"
           >
             <Person label={sharing.owner} note={isOwner ? "You" : undefined}>
               <RoleText>{ROLE_NAME.owner}</RoleText>
@@ -143,7 +143,7 @@ function InviteForm({ boardId }: { boardId: string }) {
           value={email}
           onChange={(event) => setEmail(event.target.value)}
           aria-describedby="invite-hint"
-          className="h-10 min-w-0 flex-1 basis-full rounded-[3px] border border-line bg-white px-3 text-base hover:border-ink sm:basis-0 sm:text-sm"
+          className="h-10 min-w-0 flex-1 basis-full rounded-control border border-line bg-white px-3 text-base transition-colors hover:border-ink sm:basis-0 sm:text-sm"
         />
         <RoleSelect
           look="field"
@@ -170,7 +170,7 @@ function InviteForm({ boardId }: { boardId: string }) {
 
 const roleSelectStyles = {
   field: "flex-1 border border-line bg-white px-2 hover:border-ink sm:flex-none",
-  quiet: "-ml-1 bg-transparent font-medium hover:bg-ink/6",
+  quiet: "-ml-1 bg-transparent font-medium hover:bg-ink/8",
 };
 
 type RoleSelectProps = ComponentProps<"select"> & { look: keyof typeof roleSelectStyles };
@@ -178,7 +178,7 @@ type RoleSelectProps = ComponentProps<"select"> & { look: keyof typeof roleSelec
 function RoleSelect({ look, ...props }: RoleSelectProps) {
   return (
     <select
-      className={`h-10 cursor-pointer rounded-[3px] text-base sm:text-sm ${roleSelectStyles[look]}`}
+      className={`h-10 cursor-pointer rounded-control text-base sm:text-sm ${roleSelectStyles[look]}`}
       {...props}
     >
       {SHARED_ROLES.map((role) => (
